@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -158,4 +158,37 @@ test("order sorts either way, keeps unread last, and keeps the listed order for 
 test("brief cuts paths in a command line to their last part", () => {
   assert.equal(brief("/usr/bin/bash /home/n/Source/run/chain.sh"), "bash chain.sh");
   assert.equal(brief("/usr/bin/python3 -I /home/n/upstop7.py --out=/tmp/x"), "python3 -I upstop7.py --out=/tmp/x");
+});
+
+test("base64 matches node's encoder", () => {
+  for (const text of ["", "a", "ab", "abc", "import os\nprint('x')\n"]) assert.equal(base64(text), Buffer.from(text).toString("base64"));
+});
+
+test("parseUsage reads the probe's line and its limit fields", () => {
+  const line = JSON.stringify({ today: "2026-12-22", days: { "2026-12-22": { m: [1, 2, 3, 4] } }, behind: 0,
+    limits: [{ name: "claude-me", at: 5, fields: ["44", "8", "", "", "1798500000", "1797990000"] }] });
+  const u = parseUsage(`noise\n${line}\n`);
+  assert.equal(u.today, "2026-12-22");
+  assert.deepEqual(u.limits[0], { name: "claude-me", at: 5, five: 44, seven: 8, extra: null, fable: null, sevenReset: 1798500000, fiveReset: 1797990000 });
+  assert.equal(parseUsage("Traceback"), null);
+});
+
+test("usageSummary adds machines up and keeps each account's freshest limits", () => {
+  const usage = new Map([
+    [null, { days: { "2026-12-22": { a: [1, 10, 80, 9] }, "2026-12-20": { a: [0, 0, 50, 0] } }, limits: [{ name: "me", at: 1, five: 10 }] }],
+    ["dh610", { days: { "2026-12-22": { a: [0, 5, 15, 0], b: [0, 0, 0, 0] } }, limits: [{ name: "me", at: 2, five: 30 }, { name: "them", at: 1, five: 5 }] }],
+  ]);
+  const s = usageSummary(usage, "2026-12-22");
+  assert.deepEqual(s.accounts.map((a) => [a.name, a.five]), [["me", 30], ["them", 5]]);
+  assert.equal(s.today, 120);
+  assert.equal(s.out, 15);
+  assert.equal(s.cached, 95 / 120);
+  assert.deepEqual(s.week.map((d) => d.day), lastDays("2026-12-22", 7));
+  assert.equal(s.weekTotal, 170);
+  assert.deepEqual(s.machines, [{ machine: null, tokens: 100 }, { machine: "dh610", tokens: 20 }]);
+  assert.deepEqual(lastDays("2026-03-02", 3), ["2026-02-28", "2026-03-01", "2026-03-02"]);
+});
+
+test("tokens shortens counts", () => {
+  assert.deepEqual([999, 12_400, 3_300_000, 45_000_000, 1_673_000_000, 13_600_000_000].map(tokens), ["999", "12k", "3.3M", "45M", "1.7B", "14B"]);
 });

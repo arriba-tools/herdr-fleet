@@ -63,13 +63,24 @@ In the `main-fleet` layout, the sidebar's Spaces list gives way to every agent g
 
 A mod can only import its own files, so the script copies Herdr's sidebar mod to `sheet-side-fleet` with `mod.clone`, patches it with `sidebar/patch.py` and `sidebar/status.js`, and points the layout's Spaces block at the copy. The copy does not follow Herdr's updates: run the script again after one. It moves the old copy to the Trash, and if Herdr's sidebar changed too much for the patch, it puts the old copy back and says so. `scripts/sidebar.sh --undo` returns to Herdr's sidebar and Agents list. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch, and the copy is made on your machine.
 
+### Usage
+
+The script also puts a Usage section at the bottom of that list:
+
+- **Each account's limits**: the 5-hour and 7-day windows, as bars that turn amber at 70% and red at 90%. The tooltip gives the resets, extra usage, the weekly Fable share and how old the reading is. A window whose reset has passed shows a dash until a session on that account reads it again.
+- **Tokens**: today and the last 7 days across every machine, with a bar per day and today's output tokens. The tooltip gives the share read from cache.
+- **Machines**: today's tokens on each, busiest first.
+
+Claude Code hands each session's limits to the status line command. `~/.claude/statusline.sh` saves them to `/tmp/statusline-limits-<account>`, named by `CLAUDE_ALIAS`, each time it draws. The default login's limits come from Anthropic's usage endpoint instead, which it reads every 5 minutes. Each account shows the freshest reading from any machine, so it is only as current as the last session that ran on that account. Tokens come from Claude Code's transcripts, `~/.claude/projects/**/*.jsonl`; other agents, such as Codex, are not counted.
+
 ## What it runs
 
 - `hc machine ls --json` every 30 seconds.
 - `wait-arriba print --json` on each connected machine every 10 seconds (or as set), through hc's own connection, while Fleet is open and the Herdr window is visible. Fleet views in several tabs share one set of readings. It runs under `sh -c` with `~/.local/bin` and `~/.cargo/bin` added to PATH, and then reads the load average (`/proc/loadavg` or `sysctl -n vm.loadavg`), `ps` for the top programs and running waits, and on Linux `systemctl --user` for running `systemd-run` units. Where `sh` fails, it runs `wait-arriba` directly and shows CPU and memory only.
 - `hostname -s` once, to name this computer's card.
+- For the Usage section, a Python script on each connected machine every 5 minutes, under `python3` or else `python`. It adds up the tokens in the transcripts of the last 8 days, reading only what each file gained since its last run, and stops after 40 seconds, carrying on next time. It keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes.
 
-Agent status and messages come from Herdr itself, live, with no polling. It writes nothing and makes no network requests of its own.
+Agent status and messages come from Herdr itself, live, with no polling. Fleet makes no network requests of its own.
 
 To tag a runner with a task or role, use `hc label <terminal> task=... role=...`.
 

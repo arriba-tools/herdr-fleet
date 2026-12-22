@@ -1,7 +1,7 @@
 #!/bin/sh
 # Lists agents by status in the layout's sidebar, in place of its spaces, and hides the separate Agents list.
 # The sidebar is a patched copy of Herdr's sheet-side mod: run this again after a Herdr update.
-# --undo puts Herdr's sidebar back.
+# It also puts Fleet's usage section at the bottom of that list. --undo puts Herdr's sidebar back.
 set -eu
 APP="$HOME/.config/herdr-app"
 MOD=sheet-side-fleet
@@ -14,13 +14,15 @@ layout="$APP/layouts/$name.json"
 jq -e '.. | objects | select(.id? == "spaces" and .content.mod? != null)' "$layout" >/dev/null \
   || { echo "$name has no spaces block" >&2; exit 1; }
 
+usage='{"id":"usage","type":"block","size":{"px":168},"min":120,"content":{"mod":"fleet","props":{"usage":true}}}'
 edit() {
-  jq "$1" --arg mod "$2" "$layout" > "$layout.next"
+  jq "$1" --arg mod "$2" --argjson usage "$usage" "$layout" > "$layout.next"
   mv "$layout.next" "$layout"
 }
+under='(.. | objects | select(.children? and any(.children[]; .id? == "spaces")) | .children)'
 
 if $undo; then
-  edit '(.. | objects | select(.id? == "spaces") | .content.mod) = $mod | (.. | objects | select(.id? == "agents")) |= del(.hidden)' sheet-side
+  edit "$under |= map(select(.id? != \"usage\")) | (.. | objects | select(.id? == \"spaces\") | .content.mod) = \$mod | (.. | objects | select(.id? == \"agents\")) |= del(.hidden)" sheet-side
   echo "$name uses Herdr's sidebar again"
   exit 0
 fi
@@ -42,5 +44,5 @@ cp "$here/sidebar/status.js" "$here/sidebar/view.js" "$here/sidebar/fold-all.svg
 python3 "$here/sidebar/patch.py" "$APP/mods/$MOD" || restore "Herdr's sidebar changed: sidebar/patch.py needs new anchors"
 herdr-app check "$APP/mods/$MOD" >/dev/null || restore "the patched sidebar fails herdr-app check"
 
-edit '(.. | objects | select(.id? == "spaces") | .content.mod) = $mod | (.. | objects | select(.id? == "agents") | .hidden) = true' "$MOD"
+edit "$under |= map(select(.id? != \"usage\")) + [\$usage] | (.. | objects | select(.id? == \"spaces\") | .content.mod) = \$mod | (.. | objects | select(.id? == \"agents\") | .hidden) = true" "$MOD"
 echo "$name lists agents by status"

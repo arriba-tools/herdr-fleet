@@ -1,8 +1,9 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
+import { USAGE, readUsage } from "./usage.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
@@ -19,6 +20,7 @@ const ALERT = { at: 0, badge: null, seen: new Set(), seeded: false }; // one per
 
 export default class Fleet extends View {
   init(_props, cx) {
+    if (props()?.usage) return this.initUsage(cx);
     this.list = null;
     this.here = "this computer";
     this.open = new Set();
@@ -42,6 +44,74 @@ export default class Fleet extends View {
       this.alert();
     });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
+  }
+
+  initUsage(cx) {
+    this.mode = "usage";
+    this.list = null;
+    this.here = "this computer";
+    if (checking()) return;
+    const round = (cx) => cx.spawn(async (cx) => {
+      await this.machines();
+      cx.notify();
+      await Promise.all(this.list.filter((m) => m.state === "connected").map(async (m) => { if (await readUsage(m.name)) cx.notify(); }));
+    });
+    cx.spawn(async (cx) => {
+      try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
+      cx.notify();
+    });
+    round(cx);
+    cx.timer.every(60000, (cx) => round(cx));
+  }
+
+  usageView(t) {
+    const now = Date.now();
+    const today = USAGE.get(null)?.today ?? [...USAGE.values()].map((u) => u.today).filter(Boolean).sort().pop();
+    const s = today ? usageSummary(USAGE, today) : null;
+    const at = Math.max(0, ...[...USAGE.values()].map((u) => u.at ?? 0));
+    const root = v_flex().size_full().px(16).py(8).gap(6).border_t(1).border_color(t.border).text_size(12).text_color(t.foreground)
+      .child(h_flex().h(18).flex_none().items_center().justify_between().text_size(11.5).text_color(t.dim)
+        .child(div().font_medium().child("Usage"))
+        .child(div().child(!at ? "reading…" : now - at < 60000 ? "just now" : `${age(at, now)} ago`)));
+    if (!s) return root;
+    const peak = Math.max(1, ...s.week.map((d) => d.tokens));
+    return root
+      .children(s.accounts.map((a) => this.account(t, a, now)))
+      .child(h_flex().id("usage-today").h(18).flex_none().gap(5).items_center().text_size(11.5)
+        .tooltip(`${Math.round(s.cached * 100)}% of today's tokens were cache reads; the model wrote ${tokens(s.out)}`)
+        .child(div().text_color(t.dim).child("Today")).child(div().child(tokens(s.today)))
+        .child(div().text_color(t.dim).child("· 7 days")).child(div().child(tokens(s.weekTotal)))
+        .child(div().flex_1()).child(div().text_color(t.dim).child(`out ${tokens(s.out)}`)))
+      .child(h_flex().h(26).flex_none().gap(3).items_end().children(s.week.map((d, i) =>
+        div().id(`usage-${d.day}`).flex_1().h(Math.max(2, Math.round((d.tokens / peak) * 26))).rounded(2)
+          .bg(i === s.week.length - 1 ? t.done : t.dim).tooltip(`${d.day}: ${tokens(d.tokens)} tokens`))))
+      .when(s.machines.length > 0, (el) => el.child(div().id("usage-machines").text_size(11).text_color(t.dim).truncate()
+        .tooltip(s.machines.map((m) => `${m.machine ?? this.here}: ${tokens(m.tokens)} today`).join("\n"))
+        .child(s.machines.map((m) => `${m.machine ?? this.here} ${tokens(m.tokens)}`).join(" · "))));
+  }
+
+  // A reading whose reset time has passed is out of date, so it shows as a dash.
+  account(t, a, now) {
+    const gone = (reset) => reset != null && reset * 1000 < now;
+    const meter = (label, pct, reset) => {
+      const v = pct == null || gone(reset) ? null : Math.min(100, pct);
+      const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
+      return h_flex().flex_1().min_w(0).gap(4).items_center()
+        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(label))
+        .child(div().flex_1().min_w(12).h(5).rounded(3).bg(t.raised).child(div().h_full().rounded(3).bg(color).w(`${v ?? 0}%`)))
+        .child(div().w(30).flex_none().text_size(11).text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`));
+    };
+    const tip = [
+      a.fiveReset && !gone(a.fiveReset) ? `5h resets in ${span(a.fiveReset - now / 1000)}` : null,
+      a.sevenReset && !gone(a.sevenReset) ? `7d resets in ${span(a.sevenReset - now / 1000)}` : null,
+      a.extra != null ? `extra usage ${Math.round(a.extra)}%` : null,
+      a.fable != null ? `Fable this week ${Math.round(a.fable)}%` : null,
+      `read ${now - a.at < 60000 ? "just now" : `${age(a.at, now)} ago`}`,
+    ].filter(Boolean).join(" · ");
+    return h_flex().id(`acct-${a.name}`).h(20).flex_none().gap(8).items_center().tooltip(tip)
+      .child(div().w(78).flex_none().truncate().text_color(t.muted).child(a.name))
+      .child(meter("5h", a.five, a.fiveReset))
+      .child(meter("7d", a.seven, a.sevenReset));
   }
 
   async machines() {
@@ -113,6 +183,7 @@ export default class Fleet extends View {
 
   render() {
     const t = theme();
+    if (this.mode === "usage") return this.usageView(t);
     const c = conf();
     let cards = this.list ? fleet(this.list, terminals()) : [];
     if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");

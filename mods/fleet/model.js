@@ -227,3 +227,69 @@ export function columns(cards, n, height) {
   }
   return cols.map((c) => c.cards);
 }
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+export function base64(text) {
+  let out = "";
+  for (let i = 0; i < text.length; i += 3) {
+    const n = (text.charCodeAt(i) << 16) | ((text.charCodeAt(i + 1) || 0) << 8) | (text.charCodeAt(i + 2) || 0);
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < text.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < text.length ? B64[n & 63] : "=");
+  }
+  return out;
+}
+
+// The usage probe's JSON line; null when there is none.
+export function parseUsage(stdout) {
+  let j;
+  try { j = JSON.parse(String(stdout ?? "").trim().split("\n").pop()); } catch { return null; }
+  if (!j || typeof j !== "object" || !j.days) return null;
+  const num = (v) => (v === "" || v == null || Number.isNaN(Number(v)) ? null : Number(v));
+  return {
+    today: j.today ?? null,
+    days: j.days,
+    behind: j.behind ?? 0,
+    limits: (j.limits ?? []).map((l) => {
+      const f = l.fields ?? [];
+      return { name: l.name, at: l.at, five: num(f[0]), seven: num(f[1]), extra: num(f[2]), fable: num(f[3]), sevenReset: num(f[4]), fiveReset: num(f[5]) };
+    }),
+  };
+}
+
+export function lastDays(today, n) {
+  const [y, m, d] = today.split("-").map(Number);
+  return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d - (n - 1 - i))).toISOString().slice(0, 10));
+}
+
+const sum = (n) => (n ? n[0] + n[1] + n[2] + n[3] : 0);
+const bySpend = (by) => Object.values(by ?? {}).reduce((t, n) => [t[0] + n[0], t[1] + n[1], t[2] + n[2], t[3] + n[3]], [0, 0, 0, 0]);
+
+// usage: machine -> parsed probe. Each account shows its freshest reading from any machine.
+export function usageSummary(usage, today) {
+  const accounts = new Map();
+  const days = new Map();
+  const machines = [];
+  let all = 0, out = 0, read = 0;
+  for (const [machine, u] of usage) {
+    for (const l of u.limits) if (!accounts.has(l.name) || accounts.get(l.name).at < l.at) accounts.set(l.name, l);
+    for (const [day, by] of Object.entries(u.days)) days.set(day, (days.get(day) ?? 0) + sum(bySpend(by)));
+    const t = bySpend(u.days[today]);
+    if (sum(t)) machines.push({ machine, tokens: sum(t) });
+    all += sum(t);
+    out += t[1];
+    read += t[2];
+  }
+  const week = lastDays(today, 7).map((day) => ({ day, tokens: days.get(day) ?? 0 }));
+  return {
+    accounts: [...accounts.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    today: all, out, cached: all ? read / all : 0,
+    week, weekTotal: week.reduce((s, d) => s + d.tokens, 0),
+    machines: machines.sort((a, b) => b.tokens - a.tokens),
+  };
+}
+
+export function tokens(n) {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(n >= 1e10 ? 0 : 1)}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+  return String(n);
+}
