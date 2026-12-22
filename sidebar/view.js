@@ -1,8 +1,8 @@
 // The sidebar's list choices and ordering. No Herdr imports, so node can test it.
 export const SORTS = [
-  { id: "listed", label: "As listed", dir: "asc", dirs: { asc: "Top to bottom", desc: "Bottom to top" } },
+  { id: "listed", label: "Listed", dir: "asc", dirs: { asc: "Top to bottom", desc: "Bottom to top" } },
   { id: "status", label: "Status", dir: "desc", dirs: { desc: "Needs you first", asc: "Idle first" } },
-  { id: "recent", label: "Last change", dir: "desc", dirs: { desc: "Newest first", asc: "Oldest first" } },
+  { id: "recent", label: "Recent", dir: "desc", dirs: { desc: "Newest first", asc: "Oldest first" } },
   { id: "name", label: "Name", dir: "asc", dirs: { asc: "A to Z", desc: "Z to A" } },
 ];
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -16,6 +16,7 @@ export function viewOf(saved, foldedByLayout = false) {
     dir: Object.fromEntries(SORTS.map((x) => [x.id, pick(s.dir?.[x.id], ["asc", "desc"], x.dir)])),
     spaces: pick(s.spaces, ["yours", "needs"], "yours"),
     idle: pick(s.idle, ["show", "hide"], "show"),
+    empty: pick(s.empty, ["show", "hide"], "show"),
     helpers: pick(s.helpers, ["show", "fold"], foldedByLayout ? "fold" : "show"),
   };
 }
@@ -36,15 +37,27 @@ export function arrangeAgents(items, view, at) {
     .map(({ item }) => item);
 }
 
-// rows: the space list's rows, each worktree (tree: true) right after its checkout. "needs" moves
-// a checkout and its worktrees up when any of them holds something that needs you.
+// rows: the space list's rows, each worktree (tree: true) right after its checkout.
+function units(rows) {
+  const out = [];
+  for (const r of rows) {
+    if (r.tree && out.length) out.at(-1).push(r);
+    else out.push([r]);
+  }
+  return out;
+}
+
+// "needs" moves a checkout and its worktrees up when any of them holds something that needs you.
 export function arrangeSpaces(rows, view, needs) {
   if (view.spaces !== "needs") return rows;
-  const units = [];
-  for (const r of rows) {
-    if (r.tree && units.length) units.at(-1).push(r);
-    else units.push([r]);
-  }
   const hot = (unit) => unit.some((r) => needs.has(r.w.id));
-  return [...units.filter(hot), ...units.filter((u) => !hot(u))].flat();
+  const all = units(rows);
+  return [...all.filter(hot), ...all.filter((u) => !hot(u))].flat();
+}
+
+// Hiding spaces without agents keeps the active space, and a checkout whose worktree stays.
+export function withAgents(rows, view, busy) {
+  if (view.empty !== "hide") return rows;
+  const kept = (r) => busy.has(r.w.id) || r.w.active;
+  return units(rows).flatMap((unit) => unit.filter((r, i) => kept(r) || (i === 0 && unit.some(kept))));
 }

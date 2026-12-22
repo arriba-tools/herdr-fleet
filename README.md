@@ -60,14 +60,15 @@ In the `main-fleet` layout, the sidebar lists each space's agents under it, with
 The heading has three buttons:
 
 - **Collapse all / Expand all** folds every agent's helpers, or opens them all. An agent's own arrow still folds just that one. A folded agent keeps its helpers that need you in view, and its count turns red.
-- **Sort and show** opens a menu:
+- **Sort and show** (the gear) opens settings under the heading, like Fleet's:
 
   | Setting | Choices |
   |---|---|
-  | Sort agents | As listed, Status, Last change, Name |
+  | Sort agents | Listed, Status, Recent, Name |
   | Order | per sort, such as Needs you first or Idle first, A to Z or Z to A |
   | Spaces | Your order, or Needs you first (a checkout moves with its worktrees; dragging is off) |
-  | Show | Idle agents on or off (focused and pinned agents always show) |
+  | Idle agents | Show or Hide (focused and pinned agents always show) |
+  | Spaces without agents | Show or Hide (the active space always shows, and so does a checkout whose worktree has an agent) |
 
 - **+** makes a new space, as before.
 

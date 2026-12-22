@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { viewOf, arrangeAgents, arrangeSpaces } from "./view.js";
+import { viewOf, arrangeAgents, arrangeSpaces, withAgents } from "./view.js";
 
 test("viewOf fills defaults and drops unknown values", () => {
   assert.deepEqual(viewOf(null), {
     sort: "listed", dir: { listed: "asc", status: "desc", recent: "desc", name: "asc" },
-    spaces: "yours", idle: "show", helpers: "show",
+    spaces: "yours", idle: "show", empty: "show", helpers: "show",
   });
   const v = viewOf({ sort: "name", dir: { name: "desc", status: "up" }, spaces: "x", idle: "hide" }, true);
   assert.equal(v.sort, "name");
@@ -48,4 +48,13 @@ test("arrangeSpaces moves a checkout and its worktrees up together", () => {
   assert.deepEqual(order({}, ["c1"]), ["a", "a1", "b", "c", "c1"]);
   assert.deepEqual(order({ spaces: "needs" }, ["c1"]), ["c", "c1", "a", "a1", "b"]);
   assert.deepEqual(order({ spaces: "needs" }, ["b", "a"]), ["a", "a1", "b", "c", "c1"]);
+});
+
+test("withAgents hides spaces without agents but keeps the active one and needed checkouts", () => {
+  const row = (id, tree = false, active = false) => ({ w: { id, active }, tree });
+  const rows = [row("a"), row("a1", true), row("a2", true), row("b"), row("c", false, true), row("d")];
+  const kept = (v, busy) => withAgents(rows, viewOf(v), new Set(busy)).map((r) => r.w.id);
+  assert.deepEqual(kept({}, []), ["a", "a1", "a2", "b", "c", "d"]);
+  assert.deepEqual(kept({ empty: "hide" }, ["a2", "d"]), ["a", "a2", "c", "d"]);
+  assert.deepEqual(kept({ empty: "hide" }, ["a"]), ["a", "c"]);
 });

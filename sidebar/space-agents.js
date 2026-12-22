@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, shared, setShared, layoutOptions } from "herdr";
-import { SORTS, viewOf, arrangeAgents, arrangeSpaces } from "./view.js";
+import { SORTS, viewOf, arrangeAgents, arrangeSpaces, withAgents } from "./view.js";
 
 export const MOD = "sheet-side-fleet";
 const KEY = "spaces.view";
@@ -37,8 +37,24 @@ function blocked() {
   return out;
 }
 
-export function spaceRows(rows, v) {
-  return arrangeSpaces(rows, v, new Set(blocked().values()));
+// The spaces whose rows list an agent: each agent shows in its topmost listed ancestor's space.
+function busySpaces() {
+  const listed = new Map(agents().map((a) => [a.address, a]));
+  const parentOf = new Map(terminals().map((k) => [k.address, k.parent]));
+  const out = new Set();
+  for (const a of listed.values()) {
+    let top = a;
+    for (let p = parentOf.get(a.address), n = 0; p && n < 32; p = parentOf.get(p), n++) if (listed.has(p)) top = listed.get(p);
+    out.add(top.space);
+  }
+  return out;
+}
+
+// The rows to draw, and the machines that lost a row to hiding, so they don't offer "New space there".
+export function spaceRows(all, v) {
+  const rows = withAgents(arrangeSpaces(all, v, new Set(blocked().values())), v, busySpaces());
+  const shown = new Set(rows);
+  return { rows, hiddenOn: new Set(all.filter((r) => !shown.has(r)).map((r) => r.w.machine ?? null)) };
 }
 
 // Herdr's agent rows by space, keyed `space-<id>`, in the list's order, which agent.next and
@@ -93,24 +109,24 @@ export function foldAll(fold) {
 
 export const foldIcon = (open) => svg(`mods/${MOD}/${open ? "fold-all" : "unfold-all"}.svg`).size(15).flex_none();
 
-export function viewMenu(t) {
+// Under the heading, like Fleet's settings: each choice a segmented row under its label.
+export function viewPanel(t) {
   const v = view();
-  const sort = SORTS.find((s) => s.id === v.sort);
-  const head = (label) => div().px(8).pt(6).pb(3).text_size(11).text_color(t.dim).child(label);
-  const item = (id, label, on, pick) => h_flex().id(id).h(28).px(8).gap(9).rounded(7).items_center()
-    .text_color(t.foreground).cursor_pointer().hover((el) => el.bg(t.hover))
-    .on_click((_e, cx) => { pick(); cx.notify(); })
-    .child(div().flex_1().child(label))
-    .when(on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).flex_none()));
-  return v_flex().w_full().p(5).bg(t.popover).text_size(12.8)
-    .child(head("Sort agents"))
-    .children(SORTS.map((s) => item(`sort-${s.id}`, s.label, s.id === v.sort, () => save({ sort: s.id }))))
-    .child(head("Order"))
-    .children(Object.entries(sort.dirs).map(([d, label]) =>
-      item(`dir-${d}`, label, v.dir[v.sort] === d, () => save({ dir: { ...v.dir, [v.sort]: d } }))))
-    .child(head("Spaces"))
-    .child(item("spaces-yours", "Your order", v.spaces === "yours", () => save({ spaces: "yours" })))
-    .child(item("spaces-needs", "Needs you first", v.spaces === "needs", () => save({ spaces: "needs" })))
-    .child(head("Show"))
-    .child(item("show-idle", "Idle agents", v.idle === "show", () => save({ idle: v.idle === "show" ? "hide" : "show" })));
+  const rows = [
+    ["Sort agents", v.sort, SORTS.map((s) => [s.id, s.label]), (id) => save({ sort: id })],
+    ["Order", v.dir[v.sort], Object.entries(SORTS.find((s) => s.id === v.sort).dirs), (d) => save({ dir: { ...v.dir, [v.sort]: d } })],
+    ["Spaces", v.spaces, [["yours", "Your order"], ["needs", "Needs you first"]], (id) => save({ spaces: id })],
+    ["Idle agents", v.idle, [["show", "Show"], ["hide", "Hide"]], (id) => save({ idle: id })],
+    ["Spaces without agents", v.empty, [["show", "Show"], ["hide", "Hide"]], (id) => save({ empty: id })],
+  ];
+  return v_flex().flex_none().mx(8).mb(6).p(8).gap(8).rounded(8).bg(t.background).border_1().border_color(t.border)
+    .children(rows.map(([label, now, choices, pick]) => v_flex().gap(4)
+      .child(div().text_size(11).text_color(t.dim).child(label))
+      .child(h_flex().gap(2).p(2).rounded(6).bg(t.raised).children(choices.map(([id, name]) =>
+        div().id(`view-${label}-${id}`).flex_1().min_w(0).h(22).flex().items_center().justify_center().rounded(4)
+          .text_size(11.5).truncate().cursor_pointer()
+          .text_color(now === id ? t.foreground : t.dim).when(now === id, (el) => el.bg(t.selected))
+          .hover((x) => x.text_color(t.foreground))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { pick(id); cx.notify(); }).child(name))))));
 }

@@ -29,22 +29,22 @@ EDITS = {
          'import { v_flex, h_flex } from "gpui-base";\nimport { agentsBySpace, nest, spaceRows, view } from "./space-agents.js";\n'),
         ("    const rows = this.ordered(sp, ms);\n",
          "    const v = view();\n"
-         "    const rows = spaceRows(this.ordered(sp, ms), v);\n"
+         "    const shown = spaceRows(this.ordered(sp, ms), v);\n"
+         "    const rows = shown.rows;\n"
+         "    this.hiddenOn = shown.hiddenOn;\n"
          '    this.sorted = v.spaces !== "yours";\n'
          "    const under = !collapsed && this.agents ? agentsBySpace(this.agents, t, rows, v) : null;\n"),
         ("      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);\n",
          "      return collapsed ? this.compact(r, t, fill) : nest(this.row(r, t, fill, fromIndex, sp), under?.get(`space-${r.w.id}`));\n"),
+        ("[loading(m) ? loadingRow(m) : cell(empty)]",
+         "(this.hiddenOn.has(m) && !loading(m) ? [] : [loading(m) ? loadingRow(m) : cell(empty)])"),
         ("        if (this.pressed === null) return;\n",
          "        if (this.pressed === null || this.sorted) return;\n"),
     ],
     "main.js": [
         ('import { SpaceList } from "./spaces.js";\n',
          'import { SpaceList } from "./spaces.js";\n'
-         'import { MOD, anyOpen, foldAll, foldIcon, spacesTitle, viewMenu } from "./space-agents.js";\n'),
-        ("    if (options?.menu) {",
-         "    if (options?.spaceView) { this.spaceView = true; return; }\n    if (options?.menu) {"),
-        ("    if (this.menu) return this.menu.render(t);\n",
-         "    if (this.spaceView) return viewMenu(t);\n    if (this.menu) return this.menu.render(t);\n"),
+         'import { anyOpen, foldAll, foldIcon, spacesTitle, viewPanel } from "./space-agents.js";\n'),
         ("      this.spaces = new SpaceList(cx, persist);\n",
          "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"),
         ('this.heading(t, narrow ? "" : "Spaces")',
@@ -52,8 +52,9 @@ EDITS = {
         ('        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))\n',
          "        .child(h_flex().gap(2).items_center()\n"
          "          .when(!narrow, el => el.child(this.foldButton(t)).child(this.button(t, \"sheet-space-view\", \"settings\", \"Sort and show\",\n"
-         "            () => openOverlay({ mod: MOD, kind: \"popup\", width: 220, height: 360, props: { spaceView: true } }))))\n"
-         '          .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new")))))\n'),
+         "            (_e, cx) => { this.tune = !this.tune; cx.notify(); }).when(Boolean(this.tune), b => b.bg(t.selected).text_color(t.foreground))))\n"
+         '          .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new")))))\n'
+         "      .when(Boolean(this.tune) && !narrow, el => el.child(viewPanel(t)))\n"),
         ("  revealSpace() {\n",
          "  foldButton(t) {\n"
          "    const open = anyOpen();\n"
