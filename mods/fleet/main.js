@@ -84,10 +84,7 @@ export default class Fleet extends View {
         .child(div().flex_1()).child(div().text_color(t.dim).child(`out ${tokens(s.out)}`)))
       .child(h_flex().h(26).flex_none().gap(3).items_end().children(s.week.map((d, i) =>
         div().id(`usage-${d.day}`).flex_1().h(Math.max(2, Math.round((d.tokens / peak) * 26))).rounded(2)
-          .bg(i === s.week.length - 1 ? t.done : t.dim).tooltip(`${d.day}: ${tokens(d.tokens)} tokens`))))
-      .when(s.machines.length > 0, (el) => el.child(div().id("usage-machines").text_size(11).text_color(t.dim).truncate()
-        .tooltip(s.machines.map((m) => `${m.machine ?? this.here}: ${tokens(m.tokens)} today`).join("\n"))
-        .child(s.machines.map((m) => `${m.machine ?? this.here} ${tokens(m.tokens)}`).join(" · "))));
+          .bg(i === s.week.length - 1 ? t.done : t.dim).tooltip(`${d.day}: ${tokens(d.tokens)} tokens`))));
   }
 
   // One line per window, with its reset; a reading whose reset has passed shows a dash.

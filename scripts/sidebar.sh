@@ -14,7 +14,7 @@ layout="$APP/layouts/$name.json"
 jq -e '.. | objects | select(.id? == "spaces" and .content.mod? != null)' "$layout" >/dev/null \
   || { echo "$name has no spaces block" >&2; exit 1; }
 
-usage='{"id":"usage","type":"block","size":{"px":198},"min":120,"content":{"mod":"fleet","props":{"usage":true}}}'
+usage='{"id":"usage","type":"block","size":{"px":178},"min":120,"content":{"mod":"fleet","props":{"usage":true}}}'
 edit() {
   jq "$1" --arg mod "$2" --argjson usage "$usage" "$layout" > "$layout.next"
   mv "$layout.next" "$layout"

@@ -185,7 +185,6 @@ test("usageSummary adds machines up and keeps each account's freshest limits", (
   assert.equal(s.cached, 95 / 120);
   assert.deepEqual(s.week.map((d) => d.day), lastDays("2026-12-22", 7));
   assert.equal(s.weekTotal, 170);
-  assert.deepEqual(s.machines, [{ machine: null, tokens: 100 }, { machine: "dh610", tokens: 20 }]);
   assert.deepEqual(lastDays("2026-03-02", 3), ["2026-02-28", "2026-03-01", "2026-03-02"]);
 });
 

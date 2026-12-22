@@ -267,13 +267,11 @@ const bySpend = (by) => Object.values(by ?? {}).reduce((t, n) => [t[0] + n[0], t
 export function usageSummary(usage, today) {
   const accounts = new Map();
   const days = new Map();
-  const machines = [];
   let all = 0, out = 0, read = 0;
-  for (const [machine, u] of usage) {
+  for (const u of usage.values()) {
     for (const l of u.limits) if (!accounts.has(l.name) || accounts.get(l.name).at < l.at) accounts.set(l.name, l);
     for (const [day, by] of Object.entries(u.days)) days.set(day, (days.get(day) ?? 0) + sum(bySpend(by)));
     const t = bySpend(u.days[today]);
-    if (sum(t)) machines.push({ machine, tokens: sum(t) });
     all += sum(t);
     out += t[1];
     read += t[2];
@@ -283,7 +281,6 @@ export function usageSummary(usage, today) {
     accounts: [...accounts.values()].sort((a, b) => a.name.localeCompare(b.name)),
     today: all, out, cached: all ? read / all : 0,
     week, weekTotal: week.reduce((s, d) => s + d.tokens, 0),
-    machines: machines.sort((a, b) => b.tokens - a.tokens),
   };
 }
 
