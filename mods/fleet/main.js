@@ -69,7 +69,7 @@ export default class Fleet extends View {
     const today = USAGE.get(null)?.today ?? [...USAGE.values()].map((u) => u.today).filter(Boolean).sort().pop();
     const s = today ? usageSummary(USAGE, today) : null;
     const at = Math.max(0, ...[...USAGE.values()].map((u) => u.at ?? 0));
-    const root = v_flex().id("usage").size_full().overflow_y_scroll().px(16).py(8).gap(5).border_t(1).border_color(t.border).text_size(12).text_color(t.foreground)
+    const root = v_flex().size_full().px(16).py(8).gap(5).border_t(1).border_color(t.border).text_size(12).text_color(t.foreground)
       .child(h_flex().h(18).flex_none().items_center().justify_between().text_size(11.5).text_color(t.dim)
         .child(div().font_medium().child("Usage"))
         .child(div().child(!at ? "reading…" : now - at < 60000 ? "just now" : `${age(at, now)} ago`)));
@@ -87,17 +87,16 @@ export default class Fleet extends View {
           .bg(i === s.week.length - 1 ? t.done : t.dim).tooltip(`${d.day}: ${tokens(d.tokens)} tokens`))));
   }
 
-  // The 5h and 7d windows side by side, each with its reset; a reading whose reset has passed shows
-  // a dash, and a window the account does not report leaves its column empty.
+  // The 7d and 5h windows side by side, each with its reset; a reading whose reset has passed shows
+  // a dash. 7d comes first so its labels line up; without a 5h window it takes the row.
   account(t, a, now) {
     const cell = ([label, pct, reset]) => {
-      if (pct == null && reset == null) return div().flex_1().min_w(0);
       const gone = reset != null && reset * 1000 < now;
       const v = pct == null || gone ? null : Math.min(100, pct);
       const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
       return v_flex().id(`acct-${a.name}-${label}`).flex_1().min_w(0).gap(3)
         .tooltip(reset && !gone ? `${label} window resets ${clock(reset * 1000, now)}` : `${label} window: no current reading`)
-        .child(h_flex().h(15).gap(5).items_center().text_size(11)
+        .child(h_flex().h(15).line_height("15px").gap(5).items_center().text_size(11)
           .child(div().flex_none().text_size(10.5).text_color(t.dim).child(label))
           .child(div().flex_none().text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`))
           .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(reset && !gone ? until(reset - now / 1000) : "")))
@@ -109,9 +108,8 @@ export default class Fleet extends View {
       `read ${now - a.at < 60000 ? "just now" : `${age(a.at, now)} ago`}`,
     ].filter(Boolean).join(" · ");
     return h_flex().flex_none().gap(14).items_start()
-      .child(div().id(`acct-${a.name}`).w(78).h(15).flex_none().truncate().text_color(t.muted).tooltip(tip).child(a.name))
-      .child(cell(["5h", a.five, a.fiveReset]))
-      .child(cell(["7d", a.seven, a.sevenReset]));
+      .child(div().id(`acct-${a.name}`).w(78).h(15).line_height("15px").flex_none().truncate().text_color(t.muted).tooltip(tip).child(a.name))
+      .children([["7d", a.seven, a.sevenReset], ["5h", a.five, a.fiveReset]].filter(([, pct, reset]) => pct != null || reset != null).map(cell));
   }
 
 
