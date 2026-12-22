@@ -62,10 +62,10 @@ test("withAgents hides spaces without agents but keeps the active one and needed
   assert.deepEqual(kept({ empty: "hide" }, ["a"]), ["a", "c"]);
 });
 
-test("markRecent moves agents idle under an hour to their own group", () => {
+test("markRecent moves agents idle under 4 hours to their own group", () => {
   const now = 10_000_000;
   const items = [item("t1", "s1", "idle"), item("t2", "s1", "idle"), item("t3", "s1", "working"), item("t4", "s1", null), item("t5", "s1", "idle")];
-  const since = { t1: now - 60_000, t2: now - 7_200_000, t3: now - 60_000, t4: now - 1_000, t5: 0 };
+  const since = { t1: now - 60_000, t2: now - 18_000_000, t3: now - 60_000, t4: now - 1_000, t5: 0 };
   assert.deepEqual(markRecent(items, now, (a) => since[a.address]).map((i) => i.state), ["recent", "idle", "working", "recent", "idle"]);
   const kept = arrangeAgents(items, viewOf({ idle: "hide" }), { ...at(), group: () => 0 });
   assert.deepEqual(ids(kept), ["t1", "t3", "t4"]);

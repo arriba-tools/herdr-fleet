@@ -69,7 +69,7 @@ The heading's buttons:
 
   | Setting | Choices |
   |---|---|
-  | Layout | List: each space with its agents under it. Compact: one line per space with its agents as marks, and only the active space opened. Status: Herdr's Needs you, Working, Done and Idle groups, each agent named by its space, plus Recently idle (open) for agents that stopped within the hour. Tiles: spaces in two columns, then the active space's agents. |
+  | Layout | List: each space with its agents under it. Compact: one line per space with its agents as marks, and only the active space opened. Status: Herdr's Needs you, Working, Done and Idle groups, each agent named by its space, plus Recently idle (open) for agents that stopped within 4 hours. Tiles: spaces in two columns, then the active space's agents. |
   | Idle agents | Show or Hide (focused and pinned agents always show) |
   | Spaces without agents | Show or Hide (the active space always shows, and so does a checkout whose worktree has an agent) |
 
