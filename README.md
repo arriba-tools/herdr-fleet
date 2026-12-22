@@ -17,7 +17,8 @@ The gear in Fleet's header opens its settings, shared by the column, panes and w
 
 | Setting | Choices |
 |---|---|
-| Sort machines | hc order, CPU (last 30 seconds), load per CPU, name. Busiest first; machines with no reading go last. |
+| Sort machines | hc order, CPU (last 30 seconds), load per CPU, name |
+| Direction | descending or ascending, kept per sort (CPU and load start busiest first); machines with no reading stay last |
 | Refresh CPU | every 5, 10 or 30 seconds |
 | Resting agents | fold into the card's footer, or show |
 | Offline machines | show or hide |

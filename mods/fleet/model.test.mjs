@@ -90,8 +90,10 @@ test("splitPrint reads the load after the JSON on macOS and Linux, and none on W
 });
 
 test("settings keep known choices and fall back to defaults", () => {
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show" });
-  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide" }), { sort: "cpu", every: 10, resting: "fold", offline: "hide" });
+  const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", dir });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", dir: { cpu: "asc", name: "up" } }),
+    { sort: "cpu", every: 10, resting: "fold", offline: "hide", dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {
@@ -99,11 +101,14 @@ test("busyness averages the last three samples to 5% and gives load per CPU", ()
   assert.deepEqual(busyness([], { load: null, cpus: 8 }), { cpu: null, load: null });
 });
 
-test("order puts the busiest first, unread last, and keeps the listed order for ties", () => {
+test("order sorts either way, keeps unread last, and keeps the listed order for ties", () => {
   const cards = [{ name: null }, { name: "a" }, { name: "b" }, { name: "c" }];
   const cpu = { a: 50, b: 100, c: null, null: 50 };
-  const by = (sort) => order(cards, sort, (m) => ({ cpu: cpu[m.name] }), (m) => m.name ?? "here").map((m) => m.name);
-  assert.deepEqual(by("cpu"), ["b", null, "a", "c"]);
-  assert.deepEqual(by("listed"), [null, "a", "b", "c"]);
-  assert.deepEqual(by("name"), ["a", "b", "c", null]);
+  const by = (sort, dir) => order(cards, sort, dir, (m) => ({ cpu: cpu[m.name] }), (m) => m.name ?? "here").map((m) => m.name);
+  assert.deepEqual(by("cpu", "desc"), ["b", null, "a", "c"]);
+  assert.deepEqual(by("cpu", "asc"), [null, "a", "b", "c"]);
+  assert.deepEqual(by("listed", "asc"), [null, "a", "b", "c"]);
+  assert.deepEqual(by("listed", "desc"), ["c", "b", "a", null]);
+  assert.deepEqual(by("name", "asc"), ["a", "b", "c", null]);
+  assert.deepEqual(by("name", "desc"), [null, "c", "b", "a"]);
 });

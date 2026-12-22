@@ -91,7 +91,7 @@ export default class Fleet extends View {
     const c = conf();
     let cards = this.list ? fleet(this.list, terminals()) : [];
     if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");
-    cards = order(cards, c.sort, (m) => busyness(HISTORY.get(m.name), LAST.get(m.name)), (m) => m.name ?? this.here);
+    cards = order(cards, c.sort, c.dir[c.sort], (m) => busyness(HISTORY.get(m.name), LAST.get(m.name)), (m) => m.name ?? this.here);
     const all = counts(cards.flatMap((m) => m.agents));
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
     const cols = columns(cards, n, (m) => 4 + this.shown(m, c).length + m.programs.length);
@@ -128,13 +128,17 @@ export default class Fleet extends View {
   // Saved with setShared, so the column, panes and window all follow it.
   panel(t, c) {
     return v_flex().flex_none().gap(6).px(this.docked ? 12 : 16).py(10).border_b(1).border_color(t.border).bg(t.background)
-      .children(SETTINGS.map((s) => h_flex().gap(8).items_center()
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(s.label))
-        .child(h_flex().gap(2).p(2).rounded(6).bg(t.raised).children(s.choices.map(([v, label]) =>
-          div().id(`set-${s.key}-${v}`).px(7).h(20).flex().items_center().rounded(4).text_size(11.5).cursor_pointer()
-            .text_color(c[s.key] === v ? t.foreground : t.dim).when(c[s.key] === v, (el) => el.bg(t.selected))
-            .hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
-            .on_click(() => setShared("fleet.settings", { ...c, [s.key]: v })).child(label))))));
+      .children(SETTINGS.map((s) => {
+        const now = s.key === "dir" ? c.dir[c.sort] : c[s.key];
+        const pick = (v) => (s.key === "dir" ? { ...c, dir: { ...c.dir, [c.sort]: v } } : { ...c, [s.key]: v });
+        return h_flex().gap(8).items_center()
+          .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(s.label))
+          .child(h_flex().gap(2).p(2).rounded(6).bg(t.raised).children(s.choices.map(([v, label]) =>
+            div().id(`set-${s.key}-${v}`).px(7).h(20).flex().items_center().rounded(4).text_size(11.5).cursor_pointer()
+              .text_color(now === v ? t.foreground : t.dim).when(now === v, (el) => el.bg(t.selected))
+              .hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
+              .on_click(() => setShared("fleet.settings", pick(v))).child(label))));
+      }));
   }
 
   toggle(name) {

@@ -94,14 +94,23 @@ export function cpuSample(j, at = Date.now(), load = null) {
 
 export const SETTINGS = [
   { key: "sort", label: "Sort machines", default: "listed", choices: [["listed", "hc order"], ["cpu", "CPU"], ["load", "Load/CPU"], ["name", "Name"]] },
+  { key: "dir", label: "Direction", choices: [["desc", "Descending"], ["asc", "Ascending"]] },
   { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
   { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
 ];
 
+// Each sort keeps its own direction.
+const DIRECTIONS = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
+
 export function settings(saved) {
   const out = {};
-  for (const s of SETTINGS) out[s.key] = s.choices.some(([v]) => v === saved?.[s.key]) ? saved[s.key] : s.default;
+  for (const s of SETTINGS) {
+    if (s.key === "dir") continue;
+    out[s.key] = s.choices.some(([v]) => v === saved?.[s.key]) ? saved[s.key] : s.default;
+  }
+  out.dir = {};
+  for (const [k, d] of Object.entries(DIRECTIONS)) out.dir[k] = ["asc", "desc"].includes(saved?.dir?.[k]) ? saved.dir[k] : d;
   return out;
 }
 
@@ -114,12 +123,13 @@ export function busyness(history, last) {
   };
 }
 
-// Busiest first for cpu and load; machines with no reading go last, ties keep the listed order.
-export function order(cards, sort, stat, nameOf) {
-  if (sort === "name") return [...cards].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
-  if (sort !== "cpu" && sort !== "load") return cards;
+// Machines with no reading go last either way; ties keep the listed order.
+export function order(cards, sort, dir, stat, nameOf) {
+  const sign = dir === "desc" ? -1 : 1;
+  if (sort === "name") return [...cards].sort((a, b) => sign * nameOf(a).localeCompare(nameOf(b)));
+  if (sort !== "cpu" && sort !== "load") return sign < 0 ? [...cards].reverse() : cards;
   const keyed = cards.map((m, i) => ({ m, i, k: stat(m)?.[sort] ?? null }));
-  keyed.sort((a, b) => (a.k == null) - (b.k == null) || (b.k ?? 0) - (a.k ?? 0) || a.i - b.i);
+  keyed.sort((a, b) => (a.k == null) - (b.k == null) || sign * ((a.k ?? 0) - (b.k ?? 0)) || a.i - b.i);
   return keyed.map((x) => x.m);
 }
 
