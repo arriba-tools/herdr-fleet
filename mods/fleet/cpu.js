@@ -1,9 +1,22 @@
 import { exec } from "herdr";
-import { cpuSample, splitPrint } from "./model.js";
+import { cpuSample, parseProbe } from "./model.js";
 
-// Some machines keep wait-arriba in a folder that a non-login PATH lacks. Windows has no load average.
-const PRINT = 'PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"; wait-arriba print --json || exit; ' +
-  'printf "\\nLOAD %s\\n" "$(cat /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null)"';
+// One call per machine and refresh. The PATH covers machines that keep wait-arriba where a non-login
+// shell doesn't look. Windows stops after LOAD: it has no load average, and hc's sh there has no awk.
+const PROBE = String.raw`PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+wait-arriba print --json || exit
+printf '\nLOAD %s\n' "$(cat /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null)"
+command -v awk >/dev/null 2>&1 || exit 0
+ps -Ao pcpu=,comm= 2>/dev/null | awk '{c=$1; $1=""; sub(/^ +/,""); n=split($0,p,"/"); k=p[n]; if (k ~ /^(ps|awk|sort|head|sh|cut|wait-arriba)$/) next; s[k]+=c; m[k]++} END {for (k in s) if (s[k]>=5) printf "TOP %.0f %d %s\n", s[k], m[k], k}' | sort -k2 -rn | head -3
+ps -Ao etime=,args= 2>/dev/null | awk '$2 ~ /(^|\/)wait-arriba$/ && $3 != "print" {print "WAIT " $0}'
+if [ -r /proc/uptime ] && command -v systemctl >/dev/null 2>&1; then
+  units=$(systemctl --user list-units --type=service --state=running --no-legend --plain 2>/dev/null | awk '{print $1}')
+  [ -n "$units" ] && systemctl --user show -p Id -p Transient -p ActiveEnterTimestampMonotonic -p Description $units 2>/dev/null |
+    awk -v up="$(cut -d' ' -f1 /proc/uptime)" '
+      function out() { if (tr == "yes" && d ~ /^\[systemd-run\] / && id !~ /^hc-(hold|serve)-/) printf "UNIT %d %s %s\n", up - t / 1e6, id, substr(d, 15); id = tr = t = d = "" }
+      /^Id=/ { id = substr($0, 4) } /^Transient=/ { tr = substr($0, 11) } /^Description=/ { d = substr($0, 13) }
+      /^ActiveEnterTimestampMonotonic=/ { t = substr($0, 31) } /^$/ { out() } END { out() }'
+fi`;
 export const HISTORY_KEEP = 24;
 
 const way = new Map();
@@ -20,10 +33,10 @@ async function print(machine) {
   let why = "wait-arriba not found";
   for (const w of tries) {
     try {
-      const r = w === "direct" ? await exec("wait-arriba", ["print", "--json"], opts) : await exec("sh", ["-c", PRINT], opts);
+      const r = w === "direct" ? await exec("wait-arriba", ["print", "--json"], opts) : await exec("sh", ["-c", PROBE], opts);
       if (r.code === 0) {
         way.set(machine, w);
-        return w === "direct" ? { json: JSON.parse(r.stdout), load: null } : splitPrint(r.stdout);
+        return parseProbe(r.stdout);
       }
       why = r.stderr.trim().split("\n").pop() || why;
     } catch (e) {
@@ -40,8 +53,8 @@ export async function sample(machine, fresh = 0) {
   started.set(machine, now);
   running.add(machine);
   try {
-    const { json, load } = await print(machine);
-    const s = cpuSample(json, Date.now(), load);
+    const { json, load, top, waits, units } = await print(machine);
+    const s = { ...cpuSample(json, Date.now(), load), top, waits, units };
     LAST.set(machine, s);
     const h = HISTORY.get(machine) ?? [];
     h.push(s.busy);

@@ -72,11 +72,94 @@ export function age(ms, now = Date.now()) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-// The sampler prints wait-arriba's JSON, then "LOAD" and the load averages where the system has them.
-export function splitPrint(stdout) {
-  const i = stdout.lastIndexOf("\nLOAD");
-  const load = i < 0 ? null : stdout.slice(i).match(/LOAD\D*?(\d+(?:\.\d+)?)/);
-  return { json: JSON.parse(i < 0 ? stdout : stdout.slice(0, i)), load: load ? Number(load[1]) : null };
+const ETIME = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/;
+
+// ps's elapsed time, [[dd-]hh:]mm:ss, in seconds.
+export function etime(text) {
+  const m = ETIME.exec(text ?? "");
+  return m ? (Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 3600 + Number(m[3]) * 60 + Number(m[4]) : null;
+}
+
+// One `ps -o etime=,args=` line of a running wait-arriba. The target is the first argument, or for
+// log and file waits whose first argument is a flag, the last one.
+export function parseWait(line) {
+  const [elapsed, , check, ...args] = String(line).trim().split(/\s+/);
+  if (!check) return null;
+  const flag = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] ?? null : null; };
+  const first = args[0] && !args[0].startsWith("-") ? args[0] : null;
+  const path = first ?? (check === "log" || check === "file" ? args.at(-1) : null);
+  return { secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: path && (check === "log" || check === "file") ? basename(path) : path };
+}
+
+// The probe in cpu.js prints wait-arriba's JSON, then LOAD, TOP, WAIT and UNIT lines.
+export function parseProbe(stdout) {
+  const text = String(stdout).replace(/\r/g, "");
+  const i = text.search(/\nLOAD/);
+  const out = { json: JSON.parse(i < 0 ? text : text.slice(0, i)), load: null, top: [], waits: [], units: [] };
+  if (i < 0) return out;
+  for (const line of text.slice(i + 1).split("\n")) {
+    const [tag, ...rest] = line.split(" ");
+    if (tag === "LOAD") out.load = Number(line.match(/LOAD\D*?(\d+(?:\.\d+)?)/)?.[1] ?? NaN) || null;
+    else if (tag === "TOP") out.top.push({ cpu: Number(rest[0]), count: Number(rest[1]), name: rest.slice(2).join(" ") });
+    else if (tag === "WAIT") { const w = parseWait(line.slice(5)); if (w) out.waits.push(w); }
+    else if (tag === "UNIT") out.units.push({ secs: Number(rest[0]), id: rest[1].replace(/\.service$/, ""), command: rest.slice(2).join(" ") });
+  }
+  return out;
+}
+
+// A command line with each path cut to its last part: "/usr/bin/bash /x/y/chain.sh" reads "bash chain.sh".
+export const brief = (command) => String(command ?? "").split(" ").map((w) => (w.includes("/") && !w.startsWith("-") ? basename(w.replace(/^["']|["']$/g, "")) : w)).join(" ");
+
+export function span(secs) {
+  if (secs == null) return "";
+  if (secs < 60) return `${Math.round(secs)}s`;
+  if (secs < 3600) return `${Math.floor(secs / 60)}m`;
+  if (secs < 86400) return `${Math.floor(secs / 3600)}h`;
+  return `${Math.floor(secs / 86400)}d`;
+}
+
+// Waits watching a machine, wherever they run, and the systemd-run units on it, longest first.
+export function jobs(name, samples) {
+  const out = [];
+  for (const [from, s] of samples) for (const w of s?.waits ?? []) if ((w.on ?? from) === name) out.push({ kind: "wait", ...w, from });
+  for (const u of samples.get(name)?.units ?? []) out.push({ kind: "unit", ...u });
+  return out.sort((a, b) => (b.secs ?? 0) - (a.secs ?? 0));
+}
+
+// CPUs in use across connected machines with a reading, and the machine with the most idle ones.
+export function capacity(cards, samples) {
+  let busy = 0;
+  let total = 0;
+  let freest = null;
+  for (const m of cards) {
+    const s = samples.get(m.name);
+    if (m.state !== "connected" || s?.busy == null || !s.cpus) continue;
+    const used = (s.busy / 100) * s.cpus;
+    busy += used;
+    total += s.cpus;
+    if (!freest || s.cpus - used > freest.free) freest = { name: m.name, free: s.cpus - used };
+  }
+  return total ? { busy: Math.round(busy), total, freest } : null;
+}
+
+const BLOCKED_REMIND = 10 * 60 * 1000;
+
+// New alerts: a machine that left "connected", an agent blocked for 10 minutes. `seen` keeps what
+// was raised; a machine's entry clears when it reconnects. With `seed`, it records without raising.
+export function alerts(machines, agents, seen, seed = false, now = Date.now()) {
+  const due = [];
+  for (const m of machines) {
+    if (m.state === "connected") { for (const k of seen) if (k.startsWith(`m:${m.name}:`)) seen.delete(k); continue; }
+    const k = `m:${m.name}:${m.state}`;
+    if (!seen.has(k)) { seen.add(k); due.push({ machine: m }); }
+  }
+  for (const a of agents) {
+    const k = `a:${a.address}:${a.since}`;
+    if (a.status !== "blocked" || !a.since || now - a.since < BLOCKED_REMIND || seen.has(k)) continue;
+    seen.add(k);
+    due.push({ agent: a });
+  }
+  return seed ? [] : due;
 }
 
 // wait-arriba print --json, as one value per CPU (cores list their CPUs in order).
@@ -98,6 +181,7 @@ export const SETTINGS = [
   { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
   { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
+  { key: "alerts", label: "Alerts", default: "on", choices: [["on", "On"], ["off", "Off"]] },
 ];
 
 // Each sort keeps its own direction.

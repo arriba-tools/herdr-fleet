@@ -1,19 +1,21 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order } from "./model.js";
+import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
 const PANE_W = 400;
 const METER_H = 24;
+const JOBS_SHOWN = 5;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const stop = (_e, cx) => cx.stop_propagation();
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 const fade = (c) => String(c).slice(0, 7) + "8c";
 const conf = () => settings(shared("fleet.settings"));
+const ALERT = { at: 0, badge: null, seen: new Set(), seeded: false }; // one per build, shared by its copies
 
 export default class Fleet extends View {
   init(_props, cx) {
@@ -37,6 +39,7 @@ export default class Fleet extends View {
     if (this.mode === "pane") cx.timer.after(250, () => this.settle());
     cx.timer.every(1000, (cx) => {
       if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
+      this.alert();
     });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
@@ -56,6 +59,28 @@ export default class Fleet extends View {
       await Promise.all(up.map((m) => sample(m.name, fresh)));
       if (SAMPLES.count !== this.seen) { this.seen = SAMPLES.count; cx.notify(); }
     });
+  }
+
+  // Runs while Herdr is hidden too, since that is when a badge or a sound helps. Every copy ticks;
+  // ALERT.at lets one of them act per second.
+  alert() {
+    if (!this.list || Date.now() - ALERT.at < 900) return;
+    ALERT.at = Date.now();
+    const on = conf().alerts === "on";
+    const all = fleet(this.list, terminals()).flatMap((m) => m.agents.map((a) => ({ ...a, machine: m.name ?? this.here })));
+    const blocked = on ? all.filter((a) => a.status === "blocked").length : 0;
+    const badge = blocked ? String(blocked) : "";
+    if (badge !== ALERT.badge) { ALERT.badge = badge; setBadge(badge); }
+    const due = alerts(this.list, all, ALERT.seen, !ALERT.seeded);
+    ALERT.seeded = true;
+    if (!on || !due.length) return;
+    for (const { machine: m, agent: a } of due) {
+      if (m) notify({ title: `${m.name} is ${m.state.replace("_", " ")}`, body: "hc lost its connection to it.", level: "warning",
+        action: { name: "app.settings", args: { section: "machines" } } });
+      else notify({ title: `Still blocked: ${a.label}`, body: [a.machine, a.msg, `${age(a.since)} ago`].filter(Boolean).join(" · "), level: "warning",
+        action: agents().some((x) => x.address === a.address) ? { name: "agent.focus", args: { terminal: a.address } } : { name: "terminal.peek", args: { terminal: a.address } } });
+    }
+    playSound("blocked");
   }
 
   // The key splits in a new Fleet pane: a second one in a tab means close both, otherwise narrow it.
@@ -94,7 +119,8 @@ export default class Fleet extends View {
     cards = order(cards, c.sort, c.dir[c.sort], (m) => busyness(HISTORY.get(m.name), LAST.get(m.name)), (m) => m.name ?? this.here);
     const all = counts(cards.flatMap((m) => m.agents));
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
-    const cols = columns(cards, n, (m) => 4 + this.shown(m, c).length + m.programs.length);
+    const cols = columns(cards, n, (m) => 5 + this.shown(m, c).length + m.programs.length + Math.min(JOBS_SHOWN, jobs(m.name, LAST).length));
+    const cap = capacity(cards, LAST);
     const body = !this.list
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
       : h_flex().items_start().gap(12).p(this.docked ? 10 : 14).children(cols.map((col) => v_flex().flex_1().min_w(0).gap(12).children(col.map((m) => this.card(t, m, c)))));
@@ -104,6 +130,7 @@ export default class Fleet extends View {
       .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
       .child(this.header(t, cards, all, c))
       .when(this.tune, (el) => el.child(this.panel(t, c)))
+      .when(Boolean(cap), (el) => el.child(this.spare(t, cap)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
   }
 
@@ -117,6 +144,14 @@ export default class Fleet extends View {
       .when(this.width >= 600, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`CPU every ${c.every} s`)))
       .child(this.button(t, "fleet-settings", "settings", "Settings", this.tune, (_e, cx) => { this.tune = !this.tune; cx.notify(); }))
       .when(!this.docked, (el) => el.child(this.button(t, "fleet-close", "x", "Close", false, () => closeOverlay(props().overlay))));
+  }
+
+  spare(t, cap) {
+    const full = cap.busy >= 0.9 * cap.total;
+    const free = Math.round(cap.freest.free);
+    return h_flex().h(24).flex_none().px(this.docked ? 12 : 16).gap(6).items_center().border_b(1).border_color(t.border).text_size(11).text_color(t.dim)
+      .child(div().flex_none().text_color(full ? t.blocked : t.foreground).child(`${cap.busy} of ${cap.total} CPUs busy`))
+      .child(div().min_w(0).truncate().child(`· most free: ${cap.freest.name ?? this.here} (${free} CPU${free === 1 ? "" : "s"})`));
   }
 
   button(t, id, icon, label, on, action) {
@@ -165,6 +200,8 @@ export default class Fleet extends View {
       if (rest.length > idle) foot.push(`${rest.length - idle} done earlier`);
     }
     if (m.shells) foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
+    const work = jobs(m.name, LAST);
+    if (work.length > JOBS_SHOWN) foot.push(`${work.length - JOBS_SHOWN} more jobs`);
     return v_flex().id(`card-${key}`).gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
       .child(h_flex().gap(8).items_center()
         .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
@@ -177,8 +214,10 @@ export default class Fleet extends View {
         .child(div().flex_1())
         .child(this.history(t, m.name)))
       .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
+      .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
       .children(m.programs.map((p) => this.programRow(t, p)))
+      .children(work.slice(0, JOBS_SHOWN).map((j, i) => this.jobRow(t, j, `${key}-${i}`)))
       .when(foot.length > 0, (el) => el.child(div().id(`foot-${key}`).text_size(11).text_color(t.dim)
         .when(rest.length > 0, (d) => d.cursor_pointer().hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.toggle(m.name); cx.notify(); }))
@@ -193,6 +232,30 @@ export default class Fleet extends View {
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
+  }
+
+  // Each program's share of the whole machine, so they add up to at most 100%.
+  top(s) {
+    return (s?.top ?? []).map((p) => ({ ...p, share: Math.round(p.cpu / (s.cpus || 1)) })).filter((p) => p.share >= 3);
+  }
+
+  topChips(t, s, key) {
+    return h_flex().id(`top-${key}`).gap(4).overflow_hidden().tooltip("Programs using the most CPU, as a share of this machine")
+      .children(this.top(s).map((p) => h_flex().flex_none().gap(4).px(6).h(18).items_center().rounded(4).bg(t.raised).text_size(11)
+        .child(div().max_w(110).truncate().text_color(t.foreground).child(p.name))
+        .when(p.count > 1, (el) => el.child(div().text_color(t.dim).child(`×${p.count}`)))
+        .child(div().font_semibold().text_color(p.share >= 90 ? t.blocked : t.foreground).child(`${p.share}%`))));
+  }
+
+  jobRow(t, j, id) {
+    const wait = j.kind === "wait";
+    const from = wait && j.from !== (j.on ?? j.from) ? ` from ${j.from ?? this.here}` : "";
+    const tip = wait ? `wait-arriba ${j.check} ${j.target ?? ""}${from}` : `${j.id}.service: ${j.command}`;
+    return h_flex().id(`j-${id}`).gap(6).px(4).h(20).items_center().rounded(4).tooltip(tip)
+      .child(div().w(12).flex_none().text_center().text_color(t.muted).child(wait ? "◷" : "▸"))
+      .child(div().flex_none().max_w(170).truncate().text_color(t.muted).child(wait ? [j.check, j.target].filter(Boolean).join(" ") : j.id))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(wait ? from.trim() : brief(j.command)))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(wait && j.timeout ? `${span(j.secs)} of ${j.timeout}` : span(j.secs)));
   }
 
   cores(t, s) {

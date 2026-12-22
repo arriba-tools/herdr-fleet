@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, splitPrint, settings, busyness, order } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -82,18 +82,60 @@ test("columns puts each card in the shortest column", () => {
   assert.deepEqual(cols.map((c) => c.map((x) => x.h)), [[5], [1, 1, 1]]);
 });
 
-test("splitPrint reads the load after the JSON on macOS and Linux, and none on Windows", () => {
-  assert.deepEqual(splitPrint('{"cpu":{}}\nLOAD { 4.04 5.47 6.14 }\n'), { json: { cpu: {} }, load: 4.04 });
-  assert.deepEqual(splitPrint('{"cpu":{}}\r\nLOAD 24.37 23.90 22.30 22/1321 148107\n'), { json: { cpu: {} }, load: 24.37 });
-  assert.deepEqual(splitPrint('{"cpu":{}}\nLOAD \n'), { json: { cpu: {} }, load: null });
-  assert.deepEqual(splitPrint('{"cpu":{}}\n'), { json: { cpu: {} }, load: null });
+test("parseProbe reads load, top programs, waits and units after the JSON", () => {
+  const out = parseProbe([
+    '{"cpu":{}}', "LOAD { 4.04 5.47 6.14 }", "TOP 424 9 python", "TOP 66 12 Google Chrome Helper",
+    "WAIT    01:40:08 wait-arriba log --on desktop-pc --pattern rc [0-9]+ --timeout 23h D:/out/kf19.log",
+    "WAIT 1-02:00:00 /home/n/.local/bin/wait-arriba file run_309.rc --timeout 24h --interval 120s",
+    "WAIT       00:20 wait-arriba unit i1302b-selftest",
+    "UNIT 19948 i1302-s6.service /usr/bin/bash /home/n/stage6.sh", "",
+  ].join("\r\n"));
+  assert.deepEqual(out.json, { cpu: {} });
+  assert.equal(out.load, 4.04);
+  assert.deepEqual(out.top, [{ cpu: 424, count: 9, name: "python" }, { cpu: 66, count: 12, name: "Google Chrome Helper" }]);
+  assert.deepEqual(out.waits, [
+    { secs: 6008, check: "log", on: "desktop-pc", timeout: "23h", target: "kf19.log" },
+    { secs: 93600, check: "file", on: null, timeout: "24h", target: "run_309.rc" },
+    { secs: 20, check: "unit", on: null, timeout: null, target: "i1302b-selftest" },
+  ]);
+  assert.deepEqual(out.units, [{ secs: 19948, id: "i1302-s6", command: "/usr/bin/bash /home/n/stage6.sh" }]);
+  assert.deepEqual(parseProbe('{"a":1}\nLOAD \n'), { json: { a: 1 }, load: null, top: [], waits: [], units: [] });
+  assert.deepEqual(parseProbe('{"a":1}\n').load, null);
+});
+
+test("jobs puts each wait on the machine it watches, with that machine's units", () => {
+  const samples = new Map([
+    [null, { waits: [{ secs: 5, check: "log", on: "pc" }, { secs: 9, check: "file", on: null }] }],
+    ["pc", { waits: [{ secs: 7, check: "unit", on: null }], units: [{ secs: 100, id: "run" }] }],
+  ]);
+  assert.deepEqual(jobs("pc", samples).map((j) => [j.kind, j.secs, j.from]), [["unit", 100, undefined], ["wait", 7, "pc"], ["wait", 5, null]]);
+  assert.deepEqual(jobs(null, samples).map((j) => j.secs), [9]);
+});
+
+test("capacity adds up busy CPUs and finds the machine with the most idle ones", () => {
+  const cards = [{ name: null, state: "connected" }, { name: "pc", state: "connected" }, { name: "pi", state: "needs_login" }];
+  const samples = new Map([[null, { busy: 50, cpus: 10 }], ["pc", { busy: 100, cpus: 20 }], ["pi", { busy: 0, cpus: 4 }]]);
+  assert.deepEqual(capacity(cards, samples), { busy: 25, total: 30, freest: { name: null, free: 5 } });
+  assert.equal(capacity([], samples), null);
+});
+
+test("alerts raise a dropped machine and a long-blocked agent once, and seeding raises none", () => {
+  const seen = new Set();
+  const now = 3_600_000;
+  const machines = [{ name: "pc", state: "needs_login" }];
+  const agents = [{ address: "pc/t1", status: "blocked", since: now - 11 * 60_000 }, { address: "t2", status: "blocked", since: now - 60_000 }];
+  assert.deepEqual(alerts(machines, agents, new Set(), true, now), []);
+  assert.deepEqual(alerts(machines, agents, seen, false, now).map((x) => x.machine?.name ?? x.agent.address), ["pc", "pc/t1"]);
+  assert.deepEqual(alerts(machines, agents, seen, false, now), []);
+  alerts([{ name: "pc", state: "connected" }], [], seen, false, now);
+  assert.equal(alerts(machines, [], seen, false, now).length, 1);
 });
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", dir });
-  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, resting: "fold", offline: "hide", dir: { ...dir, cpu: "asc" } });
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", alerts: "on", dir });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", alerts: "off", dir: { cpu: "asc", name: "up" } }),
+    { sort: "cpu", every: 10, resting: "fold", offline: "hide", alerts: "off", dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {
@@ -111,4 +153,9 @@ test("order sorts either way, keeps unread last, and keeps the listed order for 
   assert.deepEqual(by("listed", "desc"), ["c", "b", "a", null]);
   assert.deepEqual(by("name", "asc"), ["a", "b", "c", null]);
   assert.deepEqual(by("name", "desc"), [null, "c", "b", "a"]);
+});
+
+test("brief cuts paths in a command line to their last part", () => {
+  assert.equal(brief("/usr/bin/bash /home/n/Source/run/chain.sh"), "bash chain.sh");
+  assert.equal(brief("/usr/bin/python3 -I /home/n/upstop7.py --out=/tmp/x"), "python3 -I upstop7.py --out=/tmp/x");
 });
