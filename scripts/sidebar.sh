@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lists each space's agents under it in the layout's sidebar and hides the separate Agents list.
+# Lists agents by status in the layout's sidebar, in place of its spaces, and hides the separate Agents list.
 # The sidebar is a patched copy of Herdr's sheet-side mod: run this again after a Herdr update.
 # --undo puts Herdr's sidebar back.
 set -eu
@@ -38,9 +38,9 @@ restore() {
 }
 herdr-app do mod.clone "{\"name\":\"sheet-side\",\"as\":\"$MOD\"}" >/dev/null || restore "could not copy sheet-side"
 [ -d "$APP/mods/$MOD" ] || restore "the copy did not appear in $APP/mods"
-cp "$here/sidebar/space-agents.js" "$here/sidebar/view.js" "$here/sidebar/fold-all.svg" "$here/sidebar/unfold-all.svg" "$APP/mods/$MOD/"
+cp "$here/sidebar/status.js" "$here/sidebar/view.js" "$here/sidebar/fold-all.svg" "$here/sidebar/unfold-all.svg" "$APP/mods/$MOD/"
 python3 "$here/sidebar/patch.py" "$APP/mods/$MOD" || restore "Herdr's sidebar changed: sidebar/patch.py needs new anchors"
 herdr-app check "$APP/mods/$MOD" >/dev/null || restore "the patched sidebar fails herdr-app check"
 
 edit '(.. | objects | select(.id? == "spaces") | .content.mod) = $mod | (.. | objects | select(.id? == "agents") | .hidden) = true' "$MOD"
-echo "$name lists agents under their spaces"
+echo "$name lists agents by status"

@@ -49,33 +49,19 @@ herdr-fleet/scripts/dock.sh
 
 Herdr replaces its own layouts on every start, so the script copies the main layout to `main-fleet`, adds a 400px Fleet column right of the terminals (drag its edge to resize), and switches to it. In that layout `⌘⇧F` shows or hides the column. The copy keeps Herdr's sidebar, tab bar and panels up to date, since it refers to them by name, but not later changes to how the main layout arranges them. To pick those up, switch back to the main layout, move `~/.config/herdr-app/layouts/main-fleet.json` to the Trash, and run the script again.
 
-## Agents under their spaces
+## Agents by status in the sidebar
 
 ```sh
 herdr-fleet/scripts/sidebar.sh
 ```
 
-In the `main-fleet` layout, the sidebar lists each space's agents under it, with their helpers, status and age, and the separate Agents list is hidden. The Spaces heading counts what needs you. Agents keep the list's order for `agent.next` and `agent.select`. In the folded rail, only spaces show.
+In the `main-fleet` layout, the sidebar's Spaces list gives way to every agent grouped by status: Needs you, Working, Done, Recently idle (stopped within 4 hours) and Idle, folded. Each agent is named by its space, with its helpers, status and age. The separate Agents list is hidden. The heading counts what needs you, helpers included. In the folded rail, spaces show as before.
 
-Under the heading, two menus sort the list, and their choices open in place:
-
-- **Spaces:** Your order, Needs you first, Recent activity, Name, or Busiest (most agents working). A checkout moves with its worktrees, and dragging is off unless it is Your order.
-- **Agents:** Listed, Status, Recent or Name, each either way (Needs you first or Idle first, A to Z or Z to A).
-
-The heading's buttons:
-
+- **Sort** under the heading: Listed, Status, Recent or Name, each either way (such as Needs you first or Idle first), and Show idle agents (focused and pinned agents always show). The order holds within each group, and `agent.next` and `agent.select` follow it.
 - **Collapse all / Expand all** folds every agent's helpers, or opens them all. An agent's own arrow still folds just that one. A folded agent keeps its helpers that need you in view, and its count turns red.
-- **Layout and filters** (the gear) opens settings under the heading, like Fleet's:
-
-  | Setting | Choices |
-  |---|---|
-  | Layout | List: each space with its agents under it. Compact: one line per space with its agents as marks, and only the active space opened. Status: Herdr's Needs you, Working, Done and Idle groups, each agent named by its space, plus Recently idle (open) for agents that stopped within 4 hours. Tiles: spaces in two columns, then the active space's agents. |
-  | Idle agents | Show or Hide (focused and pinned agents always show) |
-  | Spaces without agents | Show or Hide (the active space always shows, and so does a checkout whose worktree has an agent) |
-
 - **+** makes a new space, as before.
 
-A mod can only import its own files, so the script copies Herdr's sidebar mod to `sheet-side-fleet` with `mod.clone`, patches it with `sidebar/patch.py` and `sidebar/space-agents.js`, and points the layout's Spaces block at the copy. The copy does not follow Herdr's updates: run the script again after one. It moves the old copy to the Trash, and if Herdr's sidebar changed too much for the patch, it puts the old copy back and says so. `scripts/sidebar.sh --undo` returns to Herdr's sidebar and Agents list. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch, and the copy is made on your machine.
+A mod can only import its own files, so the script copies Herdr's sidebar mod to `sheet-side-fleet` with `mod.clone`, patches it with `sidebar/patch.py` and `sidebar/status.js`, and points the layout's Spaces block at the copy. The copy does not follow Herdr's updates: run the script again after one. It moves the old copy to the Trash, and if Herdr's sidebar changed too much for the patch, it puts the old copy back and says so. `scripts/sidebar.sh --undo` returns to Herdr's sidebar and Agents list. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch, and the copy is made on your machine.
 
 ## What it runs
 
