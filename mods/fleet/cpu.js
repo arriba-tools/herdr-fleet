@@ -3,7 +3,7 @@ import { cpuSample } from "./model.js";
 
 // Some machines keep wait-arriba in a folder that a non-login PATH lacks.
 const FALLBACK = 'PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"; exec wait-arriba print --json';
-export const HISTORY_KEEP = 48;
+export const HISTORY_KEEP = 24;
 
 const way = new Map();
 const running = new Map(); // start times: a closed window's task may never reach finally

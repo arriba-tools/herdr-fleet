@@ -12,6 +12,7 @@ const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "�
 
 const stop = (_e, cx) => cx.stop_propagation();
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
+const fade = (c) => String(c).slice(0, 7) + "8c";
 
 export default class Fleet extends View {
   init(_props, cx) {
@@ -38,11 +39,13 @@ export default class Fleet extends View {
     this.list = [{ name: null, state: "connected" }, ...list.filter((m) => !m.temporary).map((m) => ({ name: m.name, state: m.state }))];
   }
 
+  // One redraw per round: every redraw rebuilds the whole window.
   cpu(cx) {
-    for (const m of this.list ?? []) {
-      if (m.state !== "connected") continue;
-      cx.spawn(async (cx) => { if (await sample(m.name)) cx.notify(); });
-    }
+    const up = (this.list ?? []).filter((m) => m.state === "connected");
+    cx.spawn(async (cx) => {
+      const sampled = await Promise.all(up.map((m) => sample(m.name)));
+      if (sampled.some(Boolean)) cx.notify();
+    });
   }
 
   go(r) {
@@ -134,17 +137,14 @@ export default class Fleet extends View {
   }
 
   cores(t, s) {
-    const list = s?.cores ?? [];
-    return h_flex().h(METER_H).gap(1).items_end().children(list.map((c, i) =>
-      v_flex().id(`c${i}`).w(5).h(METER_H).justify_end().bg(t.raised)
-        .child(div().w(5).h(Math.max(1, Math.round((c.busy / 100) * METER_H))).bg(c.busy >= 90 ? t.blocked : t.accent)
-          .when(c.efficiency, (el) => el.opacity(0.55)))));
+    return h_flex().h(METER_H).gap(1).items_end().children((s?.cores ?? []).map((c) =>
+      div().w(5).h(Math.max(2, Math.round((c.busy / 100) * METER_H)))
+        .bg(c.busy >= 90 ? t.blocked : c.efficiency ? fade(t.accent) : t.accent)));
   }
 
   history(t, name) {
-    const h = HISTORY.get(name) ?? [];
-    return h_flex().w(HISTORY_KEEP * 3).h(METER_H).gap(1).items_end().justify_end().bg(t.raised).children(h.map((b) =>
-      div().w(2).flex_none().h(Math.max(1, Math.round(((b ?? 0) / 100) * METER_H))).bg((b ?? 0) >= 90 ? t.blocked : t.muted)));
+    return h_flex().w(HISTORY_KEEP * 4).h(METER_H).gap(1).items_end().justify_end().bg(t.raised).children((HISTORY.get(name) ?? []).map((b) =>
+      div().w(3).h(Math.max(1, Math.round(((b ?? 0) / 100) * METER_H))).bg((b ?? 0) >= 90 ? t.blocked : t.muted)));
   }
 
   mark(t, status) {
