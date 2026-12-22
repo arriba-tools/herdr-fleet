@@ -49,6 +49,16 @@ herdr-fleet/scripts/dock.sh
 
 Herdr replaces its own layouts on every start, so the script copies the main layout to `main-fleet`, adds a 400px Fleet column right of the terminals (drag its edge to resize), and switches to it. In that layout `⌘⇧F` shows or hides the column. The copy keeps Herdr's sidebar, tab bar and panels up to date, since it refers to them by name, but not later changes to how the main layout arranges them. To pick those up, switch back to the main layout, move `~/.config/herdr-app/layouts/main-fleet.json` to the Trash, and run the script again.
 
+## Agents under their spaces
+
+```sh
+herdr-fleet/scripts/sidebar.sh
+```
+
+In the `main-fleet` layout, the sidebar lists each space's agents under it, with their helpers, status and age, and the separate Agents list is hidden. The Spaces heading counts what needs you. Agents keep the list's order for `agent.next` and `agent.select`. In the folded rail, only spaces show.
+
+A mod can only import its own files, so the script copies Herdr's sidebar mod to `sheet-side-fleet` with `mod.clone`, patches it with `sidebar/patch.py` and `sidebar/space-agents.js`, and points the layout's Spaces block at the copy. The copy does not follow Herdr's updates: run the script again after one. It moves the old copy to the Trash, and if Herdr's sidebar changed too much for the patch, it puts the old copy back and says so. `scripts/sidebar.sh --undo` returns to Herdr's sidebar and Agents list. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch, and the copy is made on your machine.
+
 ## What it runs
 
 - `hc machine ls --json` every 30 seconds.
