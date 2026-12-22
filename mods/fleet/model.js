@@ -312,3 +312,27 @@ export function weekday(day) {
   const [y, m, d] = day.split("-").map(Number);
   return `${DAYS[new Date(y, m - 1, d).getDay()]} ${m}/${d}`;
 }
+
+// `fly sprites list --json`, as [{name, status, last}]; null when it is not that.
+export function parseSprites(stdout) {
+  let j;
+  try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
+  if (!Array.isArray(j?.sprites)) return null;
+  return j.sprites.filter((s) => s?.name).map((s) => ({ name: s.name, status: s.status ?? "unknown", last: s.last_running_at ? Date.parse(s.last_running_at) : null }));
+}
+
+// Sprites by project (the name before -sprite<n>), projects with a running sprite first.
+export function spriteGroups(list) {
+  const groups = new Map();
+  for (const s of list) {
+    const project = s.name.replace(/-sprite\d*$/, "");
+    if (!groups.has(project)) groups.set(project, []);
+    groups.get(project).push(s);
+  }
+  const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  return [...groups].map(([project, sprites]) => ({
+    project,
+    sprites: sprites.sort((a, b) => byName(a.name, b.name)),
+    running: sprites.filter((s) => s.status === "running").length,
+  })).sort((a, b) => (b.running > 0) - (a.running > 0) || byName(a.project, b.project));
+}

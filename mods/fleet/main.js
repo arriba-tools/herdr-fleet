@@ -1,9 +1,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
+import { SPRITES, readSprites } from "./sprites.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
@@ -37,7 +38,9 @@ export default class Fleet extends View {
       await this.machines();
       cx.notify();
       this.cpu(cx);
+      if (await readSprites()) cx.notify();
     });
+    cx.timer.every(60000, (cx) => cx.spawn(async (cx) => { if (await readSprites()) cx.notify(); }));
     if (this.mode === "pane") cx.timer.after(250, () => this.settle());
     cx.timer.every(1000, (cx) => {
       if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
@@ -203,7 +206,32 @@ export default class Fleet extends View {
       .child(this.header(t, cards, all, c))
       .when(this.tune, (el) => el.child(this.panel(t, c)))
       .when(Boolean(cap), (el) => el.child(this.spare(t, cap)))
-      .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+      .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
+      .when(Boolean(SPRITES.list?.length), (el) => el.child(this.sprites(t)));
+  }
+
+  // From Fly's list: running (with how long) or cold, not how busy. Chips sit in fixed columns,
+  // so each project's sprite 1, 2, ... line up.
+  sprites(t) {
+    const now = Date.now();
+    const groups = spriteGroups(SPRITES.list);
+    const running = SPRITES.list.filter((s) => s.status === "running").length;
+    const rest = SPRITES.list.length - running;
+    const chip = (s) => {
+      const on = s.status === "running";
+      return h_flex().id(`sprite-${s.name}`).w(58).flex_none().gap(4).items_center()
+        .tooltip([s.name, on && s.last ? `running since ${clock(s.last, now)}` : s.status].join(" · "))
+        .child(div().size(9).flex_none().rounded(5).when(on, (el) => el.bg(t.done)).when(!on, (el) => el.border_1().border_color(t.dim)))
+        .child(div().flex_none().text_color(on ? t.foreground : t.dim).child(s.name.match(/-sprite(\d+)$/)?.[1] ?? s.name))
+        .when(on && Boolean(s.last), (el) => el.child(div().text_size(11).text_color(t.dim).child(age(s.last, now))));
+    };
+    return v_flex().flex_none().px(this.docked ? 12 : 16).py(8).gap(4).border_t(1).border_color(t.border).text_size(12)
+      .child(h_flex().h(18).items_center().justify_between().text_size(11.5).text_color(t.dim)
+        .child(div().font_medium().child("Sprites"))
+        .child(div().child([running ? `${running} running` : null, rest ? `${rest} cold` : null, now - SPRITES.at < 60000 ? "just now" : `${age(SPRITES.at, now)} ago`].filter(Boolean).join(" · "))))
+      .children(groups.map((g) => h_flex().h(18).gap(8).items_center()
+        .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
+        .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))));
   }
 
   header(t, cards, n, c) {

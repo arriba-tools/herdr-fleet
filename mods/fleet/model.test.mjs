@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -198,4 +198,18 @@ test("until and clock say when a window resets", () => {
   assert.equal(clock(new Date(2026, 11, 22, 16, 12).getTime(), now), "4:12 PM");
   assert.equal(clock(new Date(2026, 11, 25, 0, 5).getTime(), now), "Fri 12:05 AM");
   assert.equal(weekday("2026-12-22"), "Tue 12/22");
+});
+
+test("spriteGroups groups sprites by project, running projects first", () => {
+  const list = parseSprites(JSON.stringify({ sprites: [
+    { name: "zlib-sprite2", status: "cold" }, { name: "zlib-sprite1", status: "cold" },
+    { name: "voy-sprite10", status: "running", last_running_at: "2026-12-22T20:48:45Z" }, { name: "voy-sprite2", status: "cold" },
+    { name: "alpha-sprite1", status: "cold" },
+  ] }));
+  assert.equal(list[2].last, Date.parse("2026-12-22T20:48:45Z"));
+  const g = spriteGroups(list);
+  assert.deepEqual(g.map((x) => [x.project, x.running, x.sprites.map((s) => s.name)]), [
+    ["voy", 1, ["voy-sprite2", "voy-sprite10"]], ["alpha", 0, ["alpha-sprite1"]], ["zlib", 0, ["zlib-sprite1", "zlib-sprite2"]],
+  ]);
+  assert.equal(parseSprites("Error: not logged in"), null);
 });
