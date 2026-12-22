@@ -6,7 +6,8 @@ const FALLBACK = 'PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"; exec wait-arri
 export const HISTORY_KEEP = 48;
 
 const way = new Map();
-const running = new Set();
+const running = new Map(); // start times: a closed window's task may never reach finally
+const STUCK_AFTER = 45000;
 export const LAST = new Map();
 export const HISTORY = new Map();
 
@@ -31,8 +32,9 @@ async function print(machine) {
 
 // Resolves false when the machine's last sample is still running.
 export async function sample(machine) {
-  if (running.has(machine)) return false;
-  running.add(machine);
+  if (Date.now() - (running.get(machine) ?? 0) < STUCK_AFTER) return false;
+  const started = Date.now();
+  running.set(machine, started);
   try {
     const s = cpuSample(await print(machine));
     LAST.set(machine, s);
@@ -43,7 +45,7 @@ export async function sample(machine) {
   } catch (e) {
     LAST.set(machine, { ...(LAST.get(machine) ?? {}), error: String(e?.message ?? e) });
   } finally {
-    running.delete(machine);
+    if (running.get(machine) === started) running.delete(machine);
   }
   return true;
 }
