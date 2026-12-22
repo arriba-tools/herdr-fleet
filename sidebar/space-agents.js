@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, shared, setShared, layoutOptions, run } from "herdr";
-import { LAYOUTS, SORTS, SPACE_SORTS, RANK, viewOf, arrangeAgents, arrangeSpaces, withAgents } from "./view.js";
+import { LAYOUTS, SORTS, SPACE_SORTS, RANK, GROUP_RANK, viewOf, arrangeAgents, arrangeSpaces, withAgents, markRecent } from "./view.js";
 
 export const MOD = "sheet-side-fleet";
 const KEY = "spaces.view";
@@ -57,7 +57,7 @@ function spaceStats(list) {
     const s = of(a.space);
     s.agents += 1;
     if (a.status === "working") s.working += 1;
-    s.recent = Math.max(s.recent, list?.changed?.[a.address]?.at ?? 0);
+    s.recent = Math.max(s.recent, a.since ?? list?.changed?.[a.address]?.at ?? 0);
     if (a.status !== "blocked") s.marks.push(a.status);
   }
   for (const space of blocked().values()) if (space != null) of(space).need += 1;
@@ -75,14 +75,17 @@ export function spaceRows(all, v, list) {
   return { rows, stats, hiddenOn: new Set(all.filter((r) => !shown.has(r)).map((r) => r.w.machine ?? null)) };
 }
 
-function arranger(v, group) {
+// Herdr's `since` is when the status began; the list's own record starts when this copy first saw it.
+function arranger(v, group, recent = false) {
   const order = new Map(agents().map((a, i) => [a.address, i]));
   return (top, changed, labels) => {
+    const since = (a) => a.since ?? changed[a.address]?.at ?? 0;
+    if (recent) markRecent(top, Date.now(), since);
     let names = null;
     const sorted = arrangeAgents(top, v, {
       group,
       index: (a) => order.get(a.address) ?? 0,
-      changed: (a) => changed[a.address]?.at ?? 0,
+      changed: since,
       name: (a) => { names ??= labels(); const l = names.get(a.address); return l?.detail ?? l?.label ?? ""; },
     });
     top.splice(0, top.length, ...sorted);
@@ -101,9 +104,10 @@ export function agentsBySpace(list, t, rows, v) {
   return out;
 }
 
-// Herdr's own grouping by status, which names each agent's space; the sort applies within a group.
+// Herdr's own grouping by status, which names each agent's space, plus "Recently idle"; the sort
+// applies within a group.
 export function statusList(list, t, v) {
-  return list.rows(t, false, { folded: v.helpers === "fold", needing, arrange: arranger(v, (i) => -(RANK[i.state] ?? 0)) });
+  return list.rows(t, false, { folded: v.helpers === "fold", needing, arrange: arranger(v, (i) => -(GROUP_RANK[i.state] ?? 0), true) });
 }
 
 export function bodyFor(v, w, under) {

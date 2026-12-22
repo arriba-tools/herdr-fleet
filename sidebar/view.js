@@ -8,6 +8,17 @@ export const SORTS = [
 ];
 export const SPACE_SORTS = [["yours", "Your order"], ["needs", "Needs you first"], ["recent", "Recent activity"], ["name", "Name"], ["busiest", "Busiest"]];
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+export const GROUP_RANK = { blocked: 4, done: 3, working: 2, recent: 1.5, idle: 1 };
+export const RECENT_IDLE = 3600000;
+
+// Status layout: an idle agent that stopped within the hour moves to its own group, "recent".
+export function markRecent(items, now, sinceOf, within = RECENT_IDLE) {
+  for (const i of items) {
+    const since = sinceOf(i.agent);
+    if ((i.state ?? "idle") === "idle" && since > 0 && now - since < within) i.state = "recent";
+  }
+  return items;
+}
 
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 
