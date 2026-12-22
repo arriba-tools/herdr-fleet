@@ -57,6 +57,20 @@ herdr-fleet/scripts/sidebar.sh
 
 In the `main-fleet` layout, the sidebar lists each space's agents under it, with their helpers, status and age, and the separate Agents list is hidden. The Spaces heading counts what needs you. Agents keep the list's order for `agent.next` and `agent.select`. In the folded rail, only spaces show.
 
+The heading has three buttons:
+
+- **Collapse all / Expand all** folds every agent's helpers, or opens them all. An agent's own arrow still folds just that one. A folded agent keeps its helpers that need you in view, and its count turns red.
+- **Sort and show** opens a menu:
+
+  | Setting | Choices |
+  |---|---|
+  | Sort agents | As listed, Status, Last change, Name |
+  | Order | per sort, such as Needs you first or Idle first, A to Z or Z to A |
+  | Spaces | Your order, or Needs you first (a checkout moves with its worktrees; dragging is off) |
+  | Show | Idle agents on or off (focused and pinned agents always show) |
+
+- **+** makes a new space, as before.
+
 A mod can only import its own files, so the script copies Herdr's sidebar mod to `sheet-side-fleet` with `mod.clone`, patches it with `sidebar/patch.py` and `sidebar/space-agents.js`, and points the layout's Spaces block at the copy. The copy does not follow Herdr's updates: run the script again after one. It moves the old copy to the Trash, and if Herdr's sidebar changed too much for the patch, it puts the old copy back and says so. `scripts/sidebar.sh --undo` returns to Herdr's sidebar and Agents list. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch, and the copy is made on your machine.
 
 ## What it runs
@@ -72,7 +86,7 @@ To tag a runner with a task or role, use `hc label <terminal> task=... role=...`
 ## Development
 
 ```sh
-node --test mods/fleet/*.test.mjs
+node --test mods/fleet/*.test.mjs sidebar/*.test.mjs
 ```
 
 tests the grouping and sampling helpers in `model.js`.

@@ -8,11 +8,17 @@ EDITS = {
          "  rows(t, rail, under = null) {\n    this.nesting = Boolean(under);\n"),
         ("    const byPriority = !groupedBySpace();\n",
          "    const byPriority = !under && !groupedBySpace();\n"
-         "    if (under) top.sort((a, b) => under.order(a.agent) - under.order(b.agent));\n"),
+         "    if (under) under.arrange(top, this.changed, () => labelsFor(top.map(item => item.agent)));\n"),
         ("    const pinned = top.filter(item => item.agent.pinned);\n    const rest = top.filter(item => !item.agent.pinned);\n",
          "    const pinned = under ? [] : top.filter(item => item.agent.pinned);\n    const rest = under ? top : top.filter(item => !item.agent.pinned);\n"),
         ("      return [header, ...(open ? members.flatMap(({ agent: a }) => {\n",
          "      const body = open || under ? members.flatMap(({ agent: a }) => {\n"),
+        ('        const forced = kids.some(k => k.status === "blocked");\n',
+         '        const forced = !under && kids.some(k => k.status === "blocked");\n'),
+        ('        const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;\n',
+         '        const folded = (choices[a.address] ?? (under ? under.folded : layoutOptions().helpers === "folded")) && !forced;\n'),
+        ("          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];\n",
+         "          ...(folded ? (under ? under.needing(kids) : []) : kids).map(k => this.subRow(t, a.address, k, shown, listed, byPriority))];\n"),
         ("      }) : [])];\n    });\n",
          "      }) : [];\n      if (under) { under.out.set(id, body); return []; }\n      return [header, ...body];\n    });\n"),
         ("    const full = byPriority || a.pinned;\n",
@@ -20,19 +26,43 @@ EDITS = {
     ],
     "spaces.js": [
         ('import { v_flex, h_flex } from "gpui-base";\n',
-         'import { v_flex, h_flex } from "gpui-base";\nimport { agentsBySpace, nest } from "./space-agents.js";\n'),
+         'import { v_flex, h_flex } from "gpui-base";\nimport { agentsBySpace, nest, spaceRows, view } from "./space-agents.js";\n'),
         ("    const rows = this.ordered(sp, ms);\n",
-         "    const rows = this.ordered(sp, ms);\n    const under = !collapsed && this.agents ? agentsBySpace(this.agents, t, rows) : null;\n"),
+         "    const v = view();\n"
+         "    const rows = spaceRows(this.ordered(sp, ms), v);\n"
+         '    this.sorted = v.spaces !== "yours";\n'
+         "    const under = !collapsed && this.agents ? agentsBySpace(this.agents, t, rows, v) : null;\n"),
         ("      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);\n",
          "      return collapsed ? this.compact(r, t, fill) : nest(this.row(r, t, fill, fromIndex, sp), under?.get(`space-${r.w.id}`));\n"),
+        ("        if (this.pressed === null) return;\n",
+         "        if (this.pressed === null || this.sorted) return;\n"),
     ],
     "main.js": [
         ('import { SpaceList } from "./spaces.js";\n',
-         'import { SpaceList } from "./spaces.js";\nimport { spacesTitle } from "./space-agents.js";\n'),
+         'import { SpaceList } from "./spaces.js";\n'
+         'import { MOD, anyOpen, foldAll, foldIcon, spacesTitle, viewMenu } from "./space-agents.js";\n'),
+        ("    if (options?.menu) {",
+         "    if (options?.spaceView) { this.spaceView = true; return; }\n    if (options?.menu) {"),
+        ("    if (this.menu) return this.menu.render(t);\n",
+         "    if (this.spaceView) return viewMenu(t);\n    if (this.menu) return this.menu.render(t);\n"),
         ("      this.spaces = new SpaceList(cx, persist);\n",
          "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"),
         ('this.heading(t, narrow ? "" : "Spaces")',
          'this.heading(t, narrow ? "" : spacesTitle(t))'),
+        ('        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))\n',
+         "        .child(h_flex().gap(2).items_center()\n"
+         "          .when(!narrow, el => el.child(this.foldButton(t)).child(this.button(t, \"sheet-space-view\", \"settings\", \"Sort and show\",\n"
+         "            () => openOverlay({ mod: MOD, kind: \"popup\", width: 220, height: 360, props: { spaceView: true } }))))\n"
+         '          .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new")))))\n'),
+        ("  revealSpace() {\n",
+         "  foldButton(t) {\n"
+         "    const open = anyOpen();\n"
+         "    return h_flex().id(\"sheet-fold-all\").size(26).flex_none().items_center().justify_center().rounded(7)\n"
+         "      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()\n"
+         "      .tooltip(open ? \"Collapse all helpers\" : \"Expand all helpers\")\n"
+         "      .on_mouse_down(\"left\", (_e, cx) => cx.stop_propagation())\n"
+         "      .on_click((_e, cx) => { foldAll(open); cx.notify(); }).child(foldIcon(open));\n"
+         "  }\n\n  revealSpace() {\n"),
     ],
 }
 
