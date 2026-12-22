@@ -1,12 +1,13 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window } from "herdr";
+import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared } from "herdr";
 import { fleet, counts, age, columns, resting } from "./model.js";
-import { LAST, HISTORY, HISTORY_KEEP, sample } from "./cpu.js";
+import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 
 const CPU_EVERY = 10000;
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
+const PANE_W = 400;
 const METER_H = 24;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -20,8 +21,9 @@ export default class Fleet extends View {
     this.here = "this computer";
     this.open = new Set();
     this.width = 0;
+    this.docked = !props()?.overlay;
     this.handle = cx.focus_handle();
-    this.handle.focus();
+    if (!this.docked) this.handle.focus();
     if (checking()) return;
     cx.spawn(async (cx) => {
       try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
@@ -29,6 +31,7 @@ export default class Fleet extends View {
       cx.notify();
       this.cpu(cx);
     });
+    if (this.docked) cx.timer.after(250, () => this.settle());
     cx.timer.every(CPU_EVERY, (cx) => { if (window()?.visible !== false) this.cpu(cx); });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
@@ -39,19 +42,41 @@ export default class Fleet extends View {
     this.list = [{ name: null, state: "connected" }, ...list.filter((m) => !m.temporary).map((m) => ({ name: m.name, state: m.state }))];
   }
 
-  // One redraw per round: every redraw rebuilds the whole window.
+  // One redraw per round: every redraw rebuilds the whole view. Copies in other tabs share samples.
   cpu(cx) {
     const up = (this.list ?? []).filter((m) => m.state === "connected");
     cx.spawn(async (cx) => {
-      const sampled = await Promise.all(up.map((m) => sample(m.name)));
-      if (sampled.some(Boolean)) cx.notify();
+      await Promise.all(up.map((m) => sample(m.name, CPU_EVERY - 2000)));
+      if (SAMPLES.count !== this.seen) { this.seen = SAMPLES.count; cx.notify(); }
     });
+  }
+
+  // The key splits in a new Fleet pane: a second one in a tab means close both, otherwise narrow it.
+  settle() {
+    const mine = panes().filter((p) => p.mod === "fleet");
+    const twice = mine.filter((p) => mine.some((q) => q.tab === p.tab && q.pane !== p.pane));
+    if (twice.length) { for (const p of twice) run("pane.close", { pane: p.pane }); return; }
+    const known = new Set(shared("fleet.panes") ?? []);
+    const fresh = mine.filter((p) => !known.has(p.pane));
+    setShared("fleet.panes", mine.map((p) => p.pane));
+    if (fresh.length !== 1) return;
+    run("pane.rename", { pane: fresh[0].pane, name: "Fleet" });
+    this.wide = fresh[0].pane;
+    this.narrow();
+  }
+
+  // A new pane starts at half the tab; once its width is known, give the terminal the rest.
+  narrow() {
+    if (!this.wide || !this.width) return;
+    const px = Math.round(this.width - PANE_W);
+    if (px > 40) run("pane.resize", { pane: this.wide, direction: "right", px });
+    this.wide = null;
   }
 
   go(r) {
     if (agents().some((a) => a.address === r.address)) run("agent.focus", { terminal: r.address });
     else run("terminal.peek", { terminal: r.address });
-    closeOverlay(props().overlay);
+    if (!this.docked) closeOverlay(props().overlay);
   }
 
   render() {
@@ -62,10 +87,10 @@ export default class Fleet extends View {
     const cols = columns(cards, n, (m) => 4 + this.shown(m).length + m.programs.length);
     const body = !this.list
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
-      : h_flex().items_start().gap(12).p(14).children(cols.map((c) => v_flex().flex_1().min_w(0).gap(12).children(c.map((m) => this.card(t, m)))));
+      : h_flex().items_start().gap(12).p(this.docked ? 10 : 14).children(cols.map((c) => v_flex().flex_1().min_w(0).gap(12).children(c.map((m) => this.card(t, m)))));
     return v_flex().id("fleet").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
-      .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; cx.notify(); } })
-      .on_key_down((e) => { if (e.key === "escape") closeOverlay(props().overlay); })
+      .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; this.narrow(); cx.notify(); } })
+      .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
       .child(this.header(t, cards, all))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
   }
@@ -73,14 +98,14 @@ export default class Fleet extends View {
   header(t, cards, n) {
     const parts = [`${cards.length} machines`];
     for (const k of ["working", "blocked", "error", "done"]) if (n[k]) parts.push(`${n[k]} ${k}`);
-    return h_flex().h(44).flex_none().px(16).gap(10).items_center().border_b(1).border_color(t.border)
-      .child(div().text_size(14).font_semibold().child("Fleet"))
+    return h_flex().h(this.docked ? 30 : 44).flex_none().px(this.docked ? 12 : 16).gap(10).items_center().border_b(1).border_color(t.border)
+      .when(!this.docked, (el) => el.child(div().text_size(14).font_semibold().child("Fleet")))
       .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parts.join(" · ")))
       .child(div().flex_1())
-      .child(div().text_size(11).text_color(t.dim).child(`CPU every ${CPU_EVERY / 1000} s`))
-      .child(div().id("fleet-close").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim).cursor_pointer()
+      .when(this.width >= 600, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`CPU every ${CPU_EVERY / 1000} s`)))
+      .when(!this.docked, (el) => el.child(div().id("fleet-close").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim).cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
-        .on_click(() => closeOverlay(props().overlay)).child("×"));
+        .on_click(() => closeOverlay(props().overlay)).child("×")));
   }
 
   toggle(name) {

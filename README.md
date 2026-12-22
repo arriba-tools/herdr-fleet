@@ -2,10 +2,10 @@
 
 A [Herdr](https://herdr.dev) app mod that shows every machine you have added to herdr-core at a glance: its CPU per core, memory, and what each of its agents is doing.
 
-Press `⌘⇧F`, or pick **Fleet** in the command palette, to open the window. Each machine is a card:
+Press `⌘⇧F` to open Fleet as a pane on the right of the current tab, and again to close it. **Fleet pane** in the command palette does the same; **Fleet window** opens a wide window with the cards in columns. Each machine is a card:
 
 - **Header:** a green dot when hc is connected to it, its name, and its CPU use.
-- **Meters:** one bar per CPU (efficiency cores dimmer, red from 90%), and the last 8 minutes of total CPU use.
+- **Meters:** one bar per CPU (efficiency cores dimmer, red from 90%), and the last 4 minutes of total CPU use.
 - **Agents:** blocked, failed, working and recently finished agents, each with its status, its `task` and `role` labels, what it last reported, and how long it has been in that state. Agents started outside Herdr, such as runners started with `hc run`, show too.
 - **Programs:** shells running something other than their prompt, such as a build or a script.
 - **Footer:** idle agents and ones that finished over 12 hours ago, folded into counts. Click to show them.
@@ -21,12 +21,12 @@ git clone https://github.com/arriba-tools/herdr-fleet
 herdr-fleet/scripts/install.sh
 ```
 
-The script copies `mods/fleet` into `~/.config/herdr-app/mods/`, binds `⌘⇧F` in `keys.json` unless that key is taken, and runs `herdr-app check`. Run it again after pulling to update a running window. Herdr reloads the mod in place; it doesn't notice edits made through a linked folder, which is why the script copies.
+The script copies `mods/fleet` into `~/.config/herdr-app/mods/`, binds `⌘⇧F` to the pane in `keys.json` unless another command has that key, and runs `herdr-app check`. Run it again after pulling to update a running window. Herdr reloads the mod in place; it doesn't notice edits made through a linked folder, which is why the script copies.
 
 ## What it runs
 
 - `hc machine ls --json` every 30 seconds.
-- `wait-arriba print --json` on each connected machine every 10 seconds, through hc's own connection, while the window is open and visible. If `wait-arriba` isn't on that machine's PATH, it tries again with `~/.local/bin` and `~/.cargo/bin` added.
+- `wait-arriba print --json` on each connected machine every 10 seconds, through hc's own connection, while Fleet is open and the Herdr window is visible. Fleet panes in several tabs share one set of readings. If `wait-arriba` isn't on that machine's PATH, it tries again with `~/.local/bin` and `~/.cargo/bin` added.
 - `hostname -s` once, to name this computer's card.
 
 Agent status and messages come from Herdr itself, live, with no polling. It writes nothing and makes no network requests of its own.

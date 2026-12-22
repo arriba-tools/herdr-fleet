@@ -1,6 +1,29 @@
 {
   "place": "none",
   "title": "Fleet",
-  "overlay": { "kind": "window", "key": "fleet", "width": 1120, "height": 0.85 },
-  "palette": [{ "title": "Fleet", "command": "mod.open", "args": { "name": "fleet" }, "words": "machines cpu agents" }]
+  "overlay": {
+    "kind": "window",
+    "key": "fleet",
+    "width": 1120,
+    "height": 0.85
+  },
+  "palette": [
+    {
+      "title": "Fleet window",
+      "command": "mod.open",
+      "args": {
+        "name": "fleet"
+      },
+      "words": "machines cpu agents"
+    },
+    {
+      "title": "Fleet pane",
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "fleet"
+      },
+      "words": "machines cpu agents sidebar dock"
+    }
+  ]
 }

@@ -1,5 +1,11 @@
 {
   "global": {
-    "cmd-shift-f": "mod.open:fleet"
+    "cmd-shift-f": {
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "fleet"
+      }
+    }
   }
 }
