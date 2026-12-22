@@ -72,8 +72,15 @@ export function age(ms, now = Date.now()) {
   return `${Math.floor(s / 86400)}d`;
 }
 
+// The sampler prints wait-arriba's JSON, then "LOAD" and the load averages where the system has them.
+export function splitPrint(stdout) {
+  const i = stdout.lastIndexOf("\nLOAD");
+  const load = i < 0 ? null : stdout.slice(i).match(/LOAD\D*?(\d+(?:\.\d+)?)/);
+  return { json: JSON.parse(i < 0 ? stdout : stdout.slice(0, i)), load: load ? Number(load[1]) : null };
+}
+
 // wait-arriba print --json, as one value per CPU (cores list their CPUs in order).
-export function cpuSample(j, at = Date.now()) {
+export function cpuSample(j, at = Date.now(), load = null) {
   const cores = (j?.cores ?? []).flatMap((c) => (c.busy_percent ?? []).map((busy) => ({ busy, efficiency: c.kind === "efficiency" })));
   return {
     at,
@@ -81,7 +88,39 @@ export function cpuSample(j, at = Date.now()) {
     cpus: j?.cpu?.cpus ?? cores.length,
     cores,
     mem: j?.memory?.used_percent ?? null,
+    load,
   };
+}
+
+export const SETTINGS = [
+  { key: "sort", label: "Sort machines", default: "listed", choices: [["listed", "hc order"], ["cpu", "CPU"], ["load", "Load/CPU"], ["name", "Name"]] },
+  { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
+  { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
+  { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
+];
+
+export function settings(saved) {
+  const out = {};
+  for (const s of SETTINGS) out[s.key] = s.choices.some(([v]) => v === saved?.[s.key]) ? saved[s.key] : s.default;
+  return out;
+}
+
+// Coarse on purpose, so machines that are about as busy don't keep swapping places.
+export function busyness(history, last) {
+  const h = (history ?? []).slice(-3).filter((v) => v != null);
+  return {
+    cpu: h.length ? Math.round(h.reduce((a, b) => a + b, 0) / h.length / 5) * 5 : null,
+    load: last?.load != null && last.cpus ? Math.round((last.load / last.cpus) * 10) / 10 : null,
+  };
+}
+
+// Busiest first for cpu and load; machines with no reading go last, ties keep the listed order.
+export function order(cards, sort, stat, nameOf) {
+  if (sort === "name") return [...cards].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  if (sort !== "cpu" && sort !== "load") return cards;
+  const keyed = cards.map((m, i) => ({ m, i, k: stat(m)?.[sort] ?? null }));
+  keyed.sort((a, b) => (a.k == null) - (b.k == null) || (b.k ?? 0) - (a.k ?? 0) || a.i - b.i);
+  return keyed.map((x) => x.m);
 }
 
 // Cards into columns, each to the shortest so far, by a rough height in rows.

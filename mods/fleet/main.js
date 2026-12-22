@@ -1,10 +1,9 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared } from "herdr";
-import { fleet, counts, age, columns, resting } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 
-const CPU_EVERY = 10000;
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
 const PANE_W = 400;
@@ -14,6 +13,7 @@ const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "�
 const stop = (_e, cx) => cx.stop_propagation();
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 const fade = (c) => String(c).slice(0, 7) + "8c";
+const conf = () => settings(shared("fleet.settings"));
 
 export default class Fleet extends View {
   init(_props, cx) {
@@ -21,6 +21,8 @@ export default class Fleet extends View {
     this.here = "this computer";
     this.open = new Set();
     this.width = 0;
+    this.round = 0;
+    this.tune = false;
     this.mode = props()?.overlay ? "window" : props()?.column ? "column" : "pane";
     this.docked = this.mode !== "window";
     this.handle = cx.focus_handle();
@@ -33,7 +35,9 @@ export default class Fleet extends View {
       this.cpu(cx);
     });
     if (this.mode === "pane") cx.timer.after(250, () => this.settle());
-    cx.timer.every(CPU_EVERY, (cx) => { if (window()?.visible !== false) this.cpu(cx); });
+    cx.timer.every(1000, (cx) => {
+      if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
+    });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
 
@@ -45,9 +49,11 @@ export default class Fleet extends View {
 
   // One redraw per round: every redraw rebuilds the whole view. Copies in other tabs share samples.
   cpu(cx) {
+    this.round = Date.now();
+    const fresh = conf().every * 1000 - 2000;
     const up = (this.list ?? []).filter((m) => m.state === "connected");
     cx.spawn(async (cx) => {
-      await Promise.all(up.map((m) => sample(m.name, CPU_EVERY - 2000)));
+      await Promise.all(up.map((m) => sample(m.name, fresh)));
       if (SAMPLES.count !== this.seen) { this.seen = SAMPLES.count; cx.notify(); }
     });
   }
@@ -82,32 +88,53 @@ export default class Fleet extends View {
 
   render() {
     const t = theme();
-    const cards = this.list ? fleet(this.list, terminals()) : [];
+    const c = conf();
+    let cards = this.list ? fleet(this.list, terminals()) : [];
+    if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");
+    cards = order(cards, c.sort, (m) => busyness(HISTORY.get(m.name), LAST.get(m.name)), (m) => m.name ?? this.here);
     const all = counts(cards.flatMap((m) => m.agents));
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
-    const cols = columns(cards, n, (m) => 4 + this.shown(m).length + m.programs.length);
+    const cols = columns(cards, n, (m) => 4 + this.shown(m, c).length + m.programs.length);
     const body = !this.list
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
-      : h_flex().items_start().gap(12).p(this.docked ? 10 : 14).children(cols.map((c) => v_flex().flex_1().min_w(0).gap(12).children(c.map((m) => this.card(t, m)))));
+      : h_flex().items_start().gap(12).p(this.docked ? 10 : 14).children(cols.map((col) => v_flex().flex_1().min_w(0).gap(12).children(col.map((m) => this.card(t, m, c)))));
     return v_flex().id("fleet").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
       .when(this.mode === "column", (el) => el.border_l(1).border_color(t.border))
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; this.narrow(); cx.notify(); } })
       .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
-      .child(this.header(t, cards, all))
+      .child(this.header(t, cards, all, c))
+      .when(this.tune, (el) => el.child(this.panel(t, c)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
   }
 
-  header(t, cards, n) {
+  header(t, cards, n, c) {
     const parts = [`${cards.length} machines`];
     for (const k of ["working", "blocked", "error", "done"]) if (n[k]) parts.push(`${n[k]} ${k}`);
     return h_flex().h(this.docked ? 30 : 44).flex_none().px(this.docked ? 12 : 16).gap(10).items_center().border_b(1).border_color(t.border)
       .when(this.mode !== "pane", (el) => el.child(div().text_size(this.docked ? 12.5 : 14).font_semibold().child("Fleet")))
       .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parts.join(" · ")))
       .child(div().flex_1())
-      .when(this.width >= 600, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`CPU every ${CPU_EVERY / 1000} s`)))
-      .when(!this.docked, (el) => el.child(div().id("fleet-close").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim).cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
-        .on_click(() => closeOverlay(props().overlay)).child("×")));
+      .when(this.width >= 600, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`CPU every ${c.every} s`)))
+      .child(this.button(t, "fleet-settings", "settings", "Settings", this.tune, (_e, cx) => { this.tune = !this.tune; cx.notify(); }))
+      .when(!this.docked, (el) => el.child(this.button(t, "fleet-close", "x", "Close", false, () => closeOverlay(props().overlay))));
+  }
+
+  button(t, id, icon, label, on, action) {
+    return h_flex().id(id).size(24).flex_none().items_center().justify_center().rounded(6).cursor_pointer().tooltip(label)
+      .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", stop).on_click(action).child(svg(`mods/workspace-chrome/${icon}.svg`).size(14));
+  }
+
+  // Saved with setShared, so the column, panes and window all follow it.
+  panel(t, c) {
+    return v_flex().flex_none().gap(6).px(this.docked ? 12 : 16).py(10).border_b(1).border_color(t.border).bg(t.background)
+      .children(SETTINGS.map((s) => h_flex().gap(8).items_center()
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child(s.label))
+        .child(h_flex().gap(2).p(2).rounded(6).bg(t.raised).children(s.choices.map(([v, label]) =>
+          div().id(`set-${s.key}-${v}`).px(7).h(20).flex().items_center().rounded(4).text_size(11.5).cursor_pointer()
+            .text_color(c[s.key] === v ? t.foreground : t.dim).when(c[s.key] === v, (el) => el.bg(t.selected))
+            .hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
+            .on_click(() => setShared("fleet.settings", { ...c, [s.key]: v })).child(label))))));
   }
 
   toggle(name) {
@@ -115,17 +142,17 @@ export default class Fleet extends View {
     else this.open.add(name);
   }
 
-  // Resting agents fold into the footer until the card is opened.
-  shown(m) {
-    return this.open.has(m.name) ? m.agents : m.agents.filter((a) => !resting(a));
+  // Resting agents fold into the footer until the card is opened, unless the settings show them.
+  shown(m, c) {
+    return c.resting === "show" || this.open.has(m.name) ? m.agents : m.agents.filter((a) => !resting(a));
   }
 
-  card(t, m) {
+  card(t, m, c) {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
     const hot = (s?.busy ?? 0) >= 90;
-    const rest = m.agents.filter((a) => resting(a));
+    const rest = c.resting === "show" ? [] : m.agents.filter((a) => resting(a));
     const idle = rest.filter((a) => a.status === "idle").length;
     const foot = [];
     if (this.open.has(m.name) && rest.length) foot.push("hide resting");
@@ -145,8 +172,8 @@ export default class Fleet extends View {
         .child(this.cores(t, s))
         .child(div().flex_1())
         .child(this.history(t, m.name)))
-      .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up)))
-      .children(this.shown(m).map((a) => this.agentRow(t, a)))
+      .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
+      .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
       .children(m.programs.map((p) => this.programRow(t, p)))
       .when(foot.length > 0, (el) => el.child(div().id(`foot-${key}`).text_size(11).text_color(t.dim)
         .when(rest.length > 0, (d) => d.cursor_pointer().hover((s) => s.text_color(t.foreground))
@@ -154,12 +181,13 @@ export default class Fleet extends View {
         .child(foot.join(" · "))));
   }
 
-  vitals(s, up) {
+  vitals(s, up, c) {
     if (!s) return up ? "measuring…" : "not connected";
     if (s.error && !s.cores) return `CPU: ${s.error}`;
     const parts = [`mem ${pct(s.mem)}`, `${s.cpus} CPUs`];
+    if (s.load != null) parts.push(`load ${s.load.toFixed(1)}`);
     const secs = Math.round((Date.now() - s.at) / 1000);
-    if (secs * 1000 > 2 * CPU_EVERY) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
+    if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
   }
 

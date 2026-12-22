@@ -5,12 +5,22 @@ A [Herdr](https://herdr.dev) app mod that shows every machine you have added to 
 Press `⌘⇧F` to open Fleet as a pane on the right of the current tab, and again to close it. **Fleet pane** in the command palette does the same; **Fleet window** opens a wide window with the cards in columns. For a column that stays on the right in every tab and space, see [Always visible](#always-visible). Each machine is a card:
 
 - **Header:** a green dot when hc is connected to it, its name, and its CPU use.
-- **Meters:** one bar per CPU (efficiency cores dimmer, red from 90%), and the last 4 minutes of total CPU use.
+- **Meters:** one bar per CPU (efficiency cores dimmer, red from 90%), and the last 24 readings of total CPU use (4 minutes at the default 10 s).
+- **Vitals:** memory use, CPU count, and the 1-minute load average on macOS and Linux.
 - **Agents:** blocked, failed, working and recently finished agents, each with its status, its `task` and `role` labels, what it last reported, and how long it has been in that state. Agents started outside Herdr, such as runners started with `hc run`, show too.
 - **Programs:** shells running something other than their prompt, such as a build or a script.
 - **Footer:** idle agents and ones that finished over 12 hours ago, folded into counts. Click to show them.
 
 Click an agent that has a tab to go to it, or any other row to peek at its terminal.
+
+The gear in Fleet's header opens its settings, shared by the column, panes and window and kept across restarts:
+
+| Setting | Choices |
+|---|---|
+| Sort machines | hc order, CPU (last 30 seconds), load per CPU, name. Busiest first; machines with no reading go last. |
+| Refresh CPU | every 5, 10 or 30 seconds |
+| Resting agents | fold into the card's footer, or show |
+| Offline machines | show or hide |
 
 ## Install
 
@@ -34,7 +44,7 @@ Herdr replaces its own layouts on every start, so the script copies the main lay
 ## What it runs
 
 - `hc machine ls --json` every 30 seconds.
-- `wait-arriba print --json` on each connected machine every 10 seconds, through hc's own connection, while Fleet is open and the Herdr window is visible. Fleet panes in several tabs share one set of readings. If `wait-arriba` isn't on that machine's PATH, it tries again with `~/.local/bin` and `~/.cargo/bin` added.
+- `wait-arriba print --json` on each connected machine every 10 seconds (or as set), through hc's own connection, while Fleet is open and the Herdr window is visible. Fleet views in several tabs share one set of readings. It runs under `sh -c` with `~/.local/bin` and `~/.cargo/bin` added to PATH, followed by `/proc/loadavg` or `sysctl -n vm.loadavg` for the load average; where `sh` fails, it runs `wait-arriba` directly, without load.
 - `hostname -s` once, to name this computer's card.
 
 Agent status and messages come from Herdr itself, live, with no polling. It writes nothing and makes no network requests of its own.

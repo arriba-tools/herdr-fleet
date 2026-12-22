@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, splitPrint, settings, busyness, order } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -72,7 +72,7 @@ test("cpuSample lists one value per CPU and keeps efficiency cores apart", () =>
     memory: { used_percent: 41.5 },
   }, 7);
   assert.deepEqual(s, {
-    at: 7, busy: 50, cpus: 3, mem: 41.5,
+    at: 7, busy: 50, cpus: 3, mem: 41.5, load: null,
     cores: [{ busy: 20, efficiency: true }, { busy: 70, efficiency: false }, { busy: 60, efficiency: false }],
   });
 });
@@ -80,4 +80,30 @@ test("cpuSample lists one value per CPU and keeps efficiency cores apart", () =>
 test("columns puts each card in the shortest column", () => {
   const cols = columns([{ h: 5 }, { h: 1 }, { h: 1 }, { h: 1 }], 2, (c) => c.h);
   assert.deepEqual(cols.map((c) => c.map((x) => x.h)), [[5], [1, 1, 1]]);
+});
+
+test("splitPrint reads the load after the JSON on macOS and Linux, and none on Windows", () => {
+  assert.deepEqual(splitPrint('{"cpu":{}}\nLOAD { 4.04 5.47 6.14 }\n'), { json: { cpu: {} }, load: 4.04 });
+  assert.deepEqual(splitPrint('{"cpu":{}}\r\nLOAD 24.37 23.90 22.30 22/1321 148107\n'), { json: { cpu: {} }, load: 24.37 });
+  assert.deepEqual(splitPrint('{"cpu":{}}\nLOAD \n'), { json: { cpu: {} }, load: null });
+  assert.deepEqual(splitPrint('{"cpu":{}}\n'), { json: { cpu: {} }, load: null });
+});
+
+test("settings keep known choices and fall back to defaults", () => {
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show" });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide" }), { sort: "cpu", every: 10, resting: "fold", offline: "hide" });
+});
+
+test("busyness averages the last three samples to 5% and gives load per CPU", () => {
+  assert.deepEqual(busyness([0, 90, 96, 100], { load: 24.37, cpus: 20 }), { cpu: 95, load: 1.2 });
+  assert.deepEqual(busyness([], { load: null, cpus: 8 }), { cpu: null, load: null });
+});
+
+test("order puts the busiest first, unread last, and keeps the listed order for ties", () => {
+  const cards = [{ name: null }, { name: "a" }, { name: "b" }, { name: "c" }];
+  const cpu = { a: 50, b: 100, c: null, null: 50 };
+  const by = (sort) => order(cards, sort, (m) => ({ cpu: cpu[m.name] }), (m) => m.name ?? "here").map((m) => m.name);
+  assert.deepEqual(by("cpu"), ["b", null, "a", "c"]);
+  assert.deepEqual(by("listed"), [null, "a", "b", "c"]);
+  assert.deepEqual(by("name"), ["a", "b", "c", null]);
 });
