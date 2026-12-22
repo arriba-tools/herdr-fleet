@@ -57,16 +57,19 @@ herdr-fleet/scripts/sidebar.sh
 
 In the `main-fleet` layout, the sidebar lists each space's agents under it, with their helpers, status and age, and the separate Agents list is hidden. The Spaces heading counts what needs you. Agents keep the list's order for `agent.next` and `agent.select`. In the folded rail, only spaces show.
 
-The heading has three buttons:
+Under the heading, two menus sort the list, and their choices open in place:
+
+- **Spaces:** Your order, Needs you first, Recent activity, Name, or Busiest (most agents working). A checkout moves with its worktrees, and dragging is off unless it is Your order.
+- **Agents:** Listed, Status, Recent or Name, each either way (Needs you first or Idle first, A to Z or Z to A).
+
+The heading's buttons:
 
 - **Collapse all / Expand all** folds every agent's helpers, or opens them all. An agent's own arrow still folds just that one. A folded agent keeps its helpers that need you in view, and its count turns red.
-- **Sort and show** (the gear) opens settings under the heading, like Fleet's:
+- **Layout and filters** (the gear) opens settings under the heading, like Fleet's:
 
   | Setting | Choices |
   |---|---|
-  | Sort agents | Listed, Status, Recent, Name |
-  | Order | per sort, such as Needs you first or Idle first, A to Z or Z to A |
-  | Spaces | Your order, or Needs you first (a checkout moves with its worktrees; dragging is off) |
+  | Layout | List: each space with its agents under it. Compact: one line per space with its agents as marks, and only the active space opened. Status: Herdr's Needs you, Working, Done and Idle groups, each agent named by its space. Tiles: spaces in two columns, then the active space's agents. |
   | Idle agents | Show or Hide (focused and pinned agents always show) |
   | Spaces without agents | Show or Hide (the active space always shows, and so does a checkout whose worktree has an agent) |
 

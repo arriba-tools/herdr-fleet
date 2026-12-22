@@ -4,7 +4,7 @@ import { viewOf, arrangeAgents, arrangeSpaces, withAgents } from "./view.js";
 
 test("viewOf fills defaults and drops unknown values", () => {
   assert.deepEqual(viewOf(null), {
-    sort: "listed", dir: { listed: "asc", status: "desc", recent: "desc", name: "asc" },
+    layout: "list", sort: "listed", dir: { listed: "asc", status: "desc", recent: "desc", name: "asc" },
     spaces: "yours", idle: "show", empty: "show", helpers: "show",
   });
   const v = viewOf({ sort: "name", dir: { name: "desc", status: "up" }, spaces: "x", idle: "hide" }, true);
@@ -18,7 +18,7 @@ test("viewOf fills defaults and drops unknown values", () => {
 
 const item = (address, space, state, extra = {}) => ({ agent: { address, space, ...extra }, state });
 const at = (changed = {}, names = {}) => ({
-  space: (a) => ({ s1: 0, s2: 1 })[a.space] ?? 9,
+  group: (i) => ({ s1: 0, s2: 1 })[i.agent.space] ?? 9,
   index: (a) => Number(a.address.slice(1)),
   changed: (a) => changed[a.address] ?? 0,
   name: (a) => names[a.address] ?? "",
@@ -41,13 +41,16 @@ test("arrangeAgents hides idle agents but keeps focused and pinned ones", () => 
   assert.deepEqual(ids(arrangeAgents(items, viewOf({ idle: "hide" }), at())), ["t2", "t3", "t4"]);
 });
 
-test("arrangeSpaces moves a checkout and its worktrees up together", () => {
-  const row = (id, tree = false) => ({ w: { id }, tree });
-  const rows = [row("a"), row("a1", true), row("b"), row("c"), row("c1", true)];
-  const order = (v, needs) => arrangeSpaces(rows, viewOf(v), new Set(needs)).map((r) => r.w.id);
-  assert.deepEqual(order({}, ["c1"]), ["a", "a1", "b", "c", "c1"]);
-  assert.deepEqual(order({ spaces: "needs" }, ["c1"]), ["c", "c1", "a", "a1", "b"]);
-  assert.deepEqual(order({ spaces: "needs" }, ["b", "a"]), ["a", "a1", "b", "c", "c1"]);
+test("arrangeSpaces sorts checkouts with their worktrees", () => {
+  const row = (id, name, tree = false) => ({ w: { id, name }, tree });
+  const rows = [row("a", "beta"), row("a1", "beta-x", true), row("b", "alpha"), row("c", "gamma"), row("c1", "gamma-y", true)];
+  const stats = new Map([["a", { recent: 5, working: 1, agents: 2 }], ["b", { recent: 9, agents: 1 }], ["c1", { need: 1, recent: 7, working: 2, agents: 2 }]]);
+  const order = (spaces) => arrangeSpaces(rows, viewOf({ spaces }), stats).map((r) => r.w.id);
+  assert.deepEqual(order("yours"), ["a", "a1", "b", "c", "c1"]);
+  assert.deepEqual(order("needs"), ["c", "c1", "a", "a1", "b"]);
+  assert.deepEqual(order("recent"), ["b", "c", "c1", "a", "a1"]);
+  assert.deepEqual(order("name"), ["b", "a", "a1", "c", "c1"]);
+  assert.deepEqual(order("busiest"), ["c", "c1", "a", "a1", "b"]);
 });
 
 test("withAgents hides spaces without agents but keeps the active one and needed checkouts", () => {
