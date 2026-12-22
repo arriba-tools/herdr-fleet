@@ -2,7 +2,7 @@
 
 A [Herdr](https://herdr.dev) app mod that shows every machine you have added to herdr-core at a glance: its CPU per core, memory, and what each of its agents is doing.
 
-Press `⌘⇧F` to open Fleet as a pane on the right of the current tab, and again to close it. **Fleet pane** in the command palette does the same; **Fleet window** opens a wide window with the cards in columns. Each machine is a card:
+Press `⌘⇧F` to open Fleet as a pane on the right of the current tab, and again to close it. **Fleet pane** in the command palette does the same; **Fleet window** opens a wide window with the cards in columns. For a column that stays on the right in every tab and space, see [Always visible](#always-visible). Each machine is a card:
 
 - **Header:** a green dot when hc is connected to it, its name, and its CPU use.
 - **Meters:** one bar per CPU (efficiency cores dimmer, red from 90%), and the last 4 minutes of total CPU use.
@@ -22,6 +22,14 @@ herdr-fleet/scripts/install.sh
 ```
 
 The script copies `mods/fleet` into `~/.config/herdr-app/mods/`, binds `⌘⇧F` to the pane in `keys.json` unless another command has that key, and runs `herdr-app check`. Run it again after pulling to update a running window. Herdr reloads the mod in place; it doesn't notice edits made through a linked folder, which is why the script copies.
+
+## Always visible
+
+```sh
+herdr-fleet/scripts/dock.sh
+```
+
+Herdr replaces its own layouts on every start, so the script copies the main layout to `main-fleet`, adds a 400px Fleet column right of the terminals (drag its edge to resize), and switches to it. In that layout `⌘⇧F` shows or hides the column. The copy keeps Herdr's sidebar, tab bar and panels up to date, since it refers to them by name, but not later changes to how the main layout arranges them. To pick those up, switch back to the main layout, move `~/.config/herdr-app/layouts/main-fleet.json` to the Trash, and run the script again.
 
 ## What it runs
 

@@ -21,7 +21,8 @@ export default class Fleet extends View {
     this.here = "this computer";
     this.open = new Set();
     this.width = 0;
-    this.docked = !props()?.overlay;
+    this.mode = props()?.overlay ? "window" : props()?.column ? "column" : "pane";
+    this.docked = this.mode !== "window";
     this.handle = cx.focus_handle();
     if (!this.docked) this.handle.focus();
     if (checking()) return;
@@ -31,7 +32,7 @@ export default class Fleet extends View {
       cx.notify();
       this.cpu(cx);
     });
-    if (this.docked) cx.timer.after(250, () => this.settle());
+    if (this.mode === "pane") cx.timer.after(250, () => this.settle());
     cx.timer.every(CPU_EVERY, (cx) => { if (window()?.visible !== false) this.cpu(cx); });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
@@ -89,6 +90,7 @@ export default class Fleet extends View {
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
       : h_flex().items_start().gap(12).p(this.docked ? 10 : 14).children(cols.map((c) => v_flex().flex_1().min_w(0).gap(12).children(c.map((m) => this.card(t, m)))));
     return v_flex().id("fleet").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
+      .when(this.mode === "column", (el) => el.border_l(1).border_color(t.border))
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; this.narrow(); cx.notify(); } })
       .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
       .child(this.header(t, cards, all))
@@ -99,7 +101,7 @@ export default class Fleet extends View {
     const parts = [`${cards.length} machines`];
     for (const k of ["working", "blocked", "error", "done"]) if (n[k]) parts.push(`${n[k]} ${k}`);
     return h_flex().h(this.docked ? 30 : 44).flex_none().px(this.docked ? 12 : 16).gap(10).items_center().border_b(1).border_color(t.border)
-      .when(!this.docked, (el) => el.child(div().text_size(14).font_semibold().child("Fleet")))
+      .when(this.mode !== "pane", (el) => el.child(div().text_size(this.docked ? 12.5 : 14).font_semibold().child("Fleet")))
       .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parts.join(" · ")))
       .child(div().flex_1())
       .when(this.width >= 600, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`CPU every ${CPU_EVERY / 1000} s`)))
