@@ -87,29 +87,33 @@ export default class Fleet extends View {
           .bg(i === s.week.length - 1 ? t.done : t.dim).tooltip(`${d.day}: ${tokens(d.tokens)} tokens`))));
   }
 
-  // One line per window, with its reset; a reading whose reset has passed shows a dash.
+  // The 5h and 7d windows side by side, each with its reset; a reading whose reset has passed shows
+  // a dash, and a window the account does not report leaves its column empty.
   account(t, a, now) {
-    const windows = [["5h", a.five, a.fiveReset], ["7d", a.seven, a.sevenReset]].filter(([, pct, reset]) => pct != null || reset != null);
-    const line = ([label, pct, reset]) => {
+    const cell = ([label, pct, reset]) => {
+      if (pct == null && reset == null) return div().flex_1().min_w(0);
       const gone = reset != null && reset * 1000 < now;
       const v = pct == null || gone ? null : Math.min(100, pct);
       const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
-      return h_flex().id(`acct-${a.name}-${label}`).h(16).gap(5).items_center()
+      return v_flex().id(`acct-${a.name}-${label}`).flex_1().min_w(0).gap(3)
         .tooltip(reset && !gone ? `${label} window resets ${clock(reset * 1000, now)}` : `${label} window: no current reading`)
-        .child(div().w(16).flex_none().text_size(10.5).text_color(t.dim).child(label))
-        .child(div().flex_1().min_w(12).h(5).rounded(3).bg(t.raised).child(div().h_full().rounded(3).bg(color).w(`${v ?? 0}%`)))
-        .child(div().w(30).flex_none().text_right().text_size(11).text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`))
-        .child(div().w(40).flex_none().text_right().text_size(11).text_color(t.dim).child(reset && !gone ? until(reset - now / 1000) : ""));
+        .child(h_flex().h(15).gap(5).items_center().text_size(11)
+          .child(div().flex_none().text_size(10.5).text_color(t.dim).child(label))
+          .child(div().flex_none().text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`))
+          .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(reset && !gone ? until(reset - now / 1000) : "")))
+        .child(div().h(4).rounded(2).bg(t.raised).child(div().h_full().rounded(2).bg(color).w(`${v ?? 0}%`)));
     };
     const tip = [
       a.extra != null ? `extra usage ${Math.round(a.extra)}%` : null,
       a.fable != null ? `Fable this week ${Math.round(a.fable)}%` : null,
       `read ${now - a.at < 60000 ? "just now" : `${age(a.at, now)} ago`}`,
     ].filter(Boolean).join(" · ");
-    return h_flex().flex_none().gap(8).items_start()
-      .child(div().id(`acct-${a.name}`).w(78).h(16).flex_none().truncate().text_color(t.muted).tooltip(tip).child(a.name))
-      .child(v_flex().flex_1().min_w(0).gap(2).children(windows.map(line)));
+    return h_flex().flex_none().gap(14).items_start()
+      .child(div().id(`acct-${a.name}`).w(78).h(15).flex_none().truncate().text_color(t.muted).tooltip(tip).child(a.name))
+      .child(cell(["5h", a.five, a.fiveReset]))
+      .child(cell(["7d", a.seven, a.sevenReset]));
   }
+
 
 
   async machines() {
