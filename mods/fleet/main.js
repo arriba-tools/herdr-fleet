@@ -1,0 +1,179 @@
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window } from "herdr";
+import { fleet, counts, age, columns, resting } from "./model.js";
+import { LAST, HISTORY, HISTORY_KEEP, sample } from "./cpu.js";
+
+const CPU_EVERY = 10000;
+const MACHINES_EVERY = 30000;
+const CARD_W = 340;
+const METER_H = 24;
+const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+const stop = (_e, cx) => cx.stop_propagation();
+const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
+
+export default class Fleet extends View {
+  init(_props, cx) {
+    this.list = null;
+    this.here = "this computer";
+    this.open = new Set();
+    this.width = 0;
+    this.handle = cx.focus_handle();
+    this.handle.focus();
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
+      await this.machines();
+      cx.notify();
+      this.cpu(cx);
+    });
+    cx.timer.every(CPU_EVERY, (cx) => { if (window()?.visible !== false) this.cpu(cx); });
+    cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
+  }
+
+  async machines() {
+    let list = [];
+    try { list = JSON.parse((await hc(["machine", "ls", "--json"])).stdout).machines ?? []; } catch {}
+    this.list = [{ name: null, state: "connected" }, ...list.filter((m) => !m.temporary).map((m) => ({ name: m.name, state: m.state }))];
+  }
+
+  cpu(cx) {
+    for (const m of this.list ?? []) {
+      if (m.state !== "connected") continue;
+      cx.spawn(async (cx) => { if (await sample(m.name)) cx.notify(); });
+    }
+  }
+
+  go(r) {
+    if (agents().some((a) => a.address === r.address)) run("agent.focus", { terminal: r.address });
+    else run("terminal.peek", { terminal: r.address });
+    closeOverlay(props().overlay);
+  }
+
+  render() {
+    const t = theme();
+    const cards = this.list ? fleet(this.list, terminals()) : [];
+    const all = counts(cards.flatMap((m) => m.agents));
+    const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
+    const cols = columns(cards, n, (m) => 4 + this.shown(m).length + m.programs.length);
+    const body = !this.list
+      ? div().p(16).text_color(t.dim).child("Reading the machines…")
+      : h_flex().items_start().gap(12).p(14).children(cols.map((c) => v_flex().flex_1().min_w(0).gap(12).children(c.map((m) => this.card(t, m)))));
+    return v_flex().id("fleet").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
+      .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; cx.notify(); } })
+      .on_key_down((e) => { if (e.key === "escape") closeOverlay(props().overlay); })
+      .child(this.header(t, cards, all))
+      .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+  }
+
+  header(t, cards, n) {
+    const parts = [`${cards.length} machines`];
+    for (const k of ["working", "blocked", "error", "done"]) if (n[k]) parts.push(`${n[k]} ${k}`);
+    return h_flex().h(44).flex_none().px(16).gap(10).items_center().border_b(1).border_color(t.border)
+      .child(div().text_size(14).font_semibold().child("Fleet"))
+      .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parts.join(" · ")))
+      .child(div().flex_1())
+      .child(div().text_size(11).text_color(t.dim).child(`CPU every ${CPU_EVERY / 1000} s`))
+      .child(div().id("fleet-close").size(26).flex().items_center().justify_center().rounded(6).text_color(t.dim).cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
+        .on_click(() => closeOverlay(props().overlay)).child("×"));
+  }
+
+  toggle(name) {
+    if (this.open.has(name)) this.open.delete(name);
+    else this.open.add(name);
+  }
+
+  // Resting agents fold into the footer until the card is opened.
+  shown(m) {
+    return this.open.has(m.name) ? m.agents : m.agents.filter((a) => !resting(a));
+  }
+
+  card(t, m) {
+    const key = m.name ?? "";
+    const s = LAST.get(m.name);
+    const up = m.state === "connected";
+    const hot = (s?.busy ?? 0) >= 90;
+    const rest = m.agents.filter((a) => resting(a));
+    const idle = rest.filter((a) => a.status === "idle").length;
+    const foot = [];
+    if (this.open.has(m.name) && rest.length) foot.push("hide resting");
+    else {
+      if (idle) foot.push(`${idle} idle`);
+      if (rest.length > idle) foot.push(`${rest.length - idle} done earlier`);
+    }
+    if (m.shells) foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
+    return v_flex().id(`card-${key}`).gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
+      .child(h_flex().gap(8).items_center()
+        .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
+        .child(div().font_semibold().truncate().child(m.name ?? this.here))
+        .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
+        .child(div().flex_1())
+        .child(div().text_size(13).font_semibold().text_color(hot ? t.blocked : t.foreground).child(pct(s?.busy))))
+      .child(h_flex().h(METER_H).gap(10).items_end()
+        .child(this.cores(t, s))
+        .child(div().flex_1())
+        .child(this.history(t, m.name)))
+      .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up)))
+      .children(this.shown(m).map((a) => this.agentRow(t, a)))
+      .children(m.programs.map((p) => this.programRow(t, p)))
+      .when(foot.length > 0, (el) => el.child(div().id(`foot-${key}`).text_size(11).text_color(t.dim)
+        .when(rest.length > 0, (d) => d.cursor_pointer().hover((s) => s.text_color(t.foreground))
+          .on_click((_e, cx) => { this.toggle(m.name); cx.notify(); }))
+        .child(foot.join(" · "))));
+  }
+
+  vitals(s, up) {
+    if (!s) return up ? "measuring…" : "not connected";
+    if (s.error && !s.cores) return `CPU: ${s.error}`;
+    const parts = [`mem ${pct(s.mem)}`, `${s.cpus} CPUs`];
+    const secs = Math.round((Date.now() - s.at) / 1000);
+    if (secs * 1000 > 2 * CPU_EVERY) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
+    return parts.join(" · ");
+  }
+
+  cores(t, s) {
+    const list = s?.cores ?? [];
+    return h_flex().h(METER_H).gap(1).items_end().children(list.map((c, i) =>
+      v_flex().id(`c${i}`).w(5).h(METER_H).justify_end().bg(t.raised)
+        .child(div().w(5).h(Math.max(1, Math.round((c.busy / 100) * METER_H))).bg(c.busy >= 90 ? t.blocked : t.accent)
+          .when(c.efficiency, (el) => el.opacity(0.55)))));
+  }
+
+  history(t, name) {
+    const h = HISTORY.get(name) ?? [];
+    return h_flex().w(HISTORY_KEEP * 3).h(METER_H).gap(1).items_end().justify_end().bg(t.raised).children(h.map((b) =>
+      div().w(2).flex_none().h(Math.max(1, Math.round(((b ?? 0) / 100) * METER_H))).bg((b ?? 0) >= 90 ? t.blocked : t.muted)));
+  }
+
+  mark(t, status) {
+    const m = div().w(12).flex_none().text_center();
+    if (status === "working") return m.text_color(t.working).frames(SPIN, 90);
+    if (status === "blocked") return m.text_color(t.blocked).child("●");
+    if (status === "error") return m.text_color(t.blocked).child("✕");
+    if (status === "done") return m.text_color(t.done).child("✓");
+    return m.text_color(t.idle).child("○");
+  }
+
+  agentRow(t, a) {
+    const tag = [a.task, a.role].filter(Boolean).join(" · ");
+    const tip = [a.address, a.folder, a.app, tag, a.msg].filter(Boolean).join(" · ");
+    return h_flex().id(`a-${a.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(() => this.go(a))
+      .child(this.mark(t, a.status))
+      .child(div().flex_none().max_w(150).truncate().child(a.label))
+      .when(Boolean(tag), (el) => el.child(div().flex_none().max_w(90).truncate().px(4).rounded(3).bg(t.raised)
+        .text_size(10.5).text_color(t.muted).child(tag)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(a.msg ?? ""))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(age(a.since)));
+  }
+
+  programRow(t, p) {
+    return h_flex().id(`p-${p.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).tooltip(`${p.address} · ${p.folder}`).on_click(() => this.go(p))
+      .child(div().w(12).flex_none().text_center().text_color(t.muted).child("›"))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(p.label))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(p.folder));
+  }
+}
