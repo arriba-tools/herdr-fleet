@@ -307,3 +307,8 @@ export function clock(ms, now = Date.now()) {
   const time = `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
   return d.toDateString() === new Date(now).toDateString() ? time : `${DAYS[d.getDay()]} ${time}`;
 }
+
+export function weekday(day) {
+  const [y, m, d] = day.split("-").map(Number);
+  return `${DAYS[new Date(y, m - 1, d).getDay()]} ${m}/${d}`;
+}

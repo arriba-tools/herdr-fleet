@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 
@@ -77,14 +77,15 @@ export default class Fleet extends View {
     const peak = Math.max(1, ...s.week.map((d) => d.tokens));
     return root
       .children(s.accounts.map((a) => this.account(t, a, now)))
-      .child(h_flex().id("usage-today").h(18).flex_none().gap(5).items_center().text_size(11.5)
-        .tooltip(`${Math.round(s.cached * 100)}% of today's tokens were cache reads; the model wrote ${tokens(s.out)}`)
-        .child(div().text_color(t.dim).child("Today")).child(div().child(tokens(s.today)))
-        .child(div().text_color(t.dim).child("· 7 days")).child(div().child(tokens(s.weekTotal)))
-        .child(div().flex_1()).child(div().text_color(t.dim).child(`out ${tokens(s.out)}`)))
-      .child(h_flex().h(26).flex_none().gap(3).items_end().children(s.week.map((d, i) =>
-        div().id(`usage-${d.day}`).flex_1().h(Math.max(2, Math.round((d.tokens / peak) * 26))).rounded(2)
-          .bg(i === s.week.length - 1 ? t.done : t.dim).tooltip(`${d.day}: ${tokens(d.tokens)} tokens`))));
+      .child(h_flex().h(18).flex_none().gap(6).items_center().text_size(11.5)
+        .child(h_flex().id("usage-today").gap(5).items_center()
+          .tooltip(`${Math.round(s.cached * 100)}% of today's tokens were cache reads; the model wrote ${tokens(s.out)}`)
+          .child(div().text_color(t.dim).child("Today")).child(div().child(tokens(s.today))))
+        .child(div().flex_1())
+        .child(h_flex().h(14).gap(2).items_end().children(s.week.map((d, i) =>
+          div().id(`usage-${d.day}`).w(5).h(Math.max(2, Math.round((d.tokens / peak) * 14))).rounded(1)
+            .bg(i === s.week.length - 1 ? t.done : t.muted).tooltip(`${weekday(d.day)}: ${tokens(d.tokens)} tokens`))))
+        .child(div().text_color(t.dim).child("7 days")).child(div().child(tokens(s.weekTotal))));
   }
 
   // The 7d and 5h windows side by side, each with its reset; a reading whose reset has passed shows

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -197,4 +197,5 @@ test("until and clock say when a window resets", () => {
   const now = new Date(2026, 11, 22, 14, 0).getTime();
   assert.equal(clock(new Date(2026, 11, 22, 16, 12).getTime(), now), "4:12 PM");
   assert.equal(clock(new Date(2026, 11, 25, 0, 5).getTime(), now), "Fri 12:05 AM");
+  assert.equal(weekday("2026-12-22"), "Tue 12/22");
 });
