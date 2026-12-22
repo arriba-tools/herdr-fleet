@@ -293,3 +293,20 @@ export function tokens(n) {
   if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
   return String(n);
 }
+
+// Time left, to the minute under a day and to the hour beyond: 41m, 2h41m, 4d6h.
+export function until(secs) {
+  const m = Math.max(0, Math.floor(secs / 60));
+  if (m < 60) return `${m}m`;
+  if (m < 1440) return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}m`;
+  return `${Math.floor(m / 1440)}d${Math.floor((m % 1440) / 60)}h`;
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// A local time, with the weekday when it is not today: 4:12 PM, Fri 9:00 AM.
+export function clock(ms, now = Date.now()) {
+  const d = new Date(ms);
+  const h = d.getHours();
+  const time = `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  return d.toDateString() === new Date(now).toDateString() ? time : `${DAYS[d.getDay()]} ${time}`;
+}

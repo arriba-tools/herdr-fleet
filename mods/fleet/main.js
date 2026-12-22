@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 
@@ -69,7 +69,7 @@ export default class Fleet extends View {
     const today = USAGE.get(null)?.today ?? [...USAGE.values()].map((u) => u.today).filter(Boolean).sort().pop();
     const s = today ? usageSummary(USAGE, today) : null;
     const at = Math.max(0, ...[...USAGE.values()].map((u) => u.at ?? 0));
-    const root = v_flex().size_full().px(16).py(8).gap(6).border_t(1).border_color(t.border).text_size(12).text_color(t.foreground)
+    const root = v_flex().id("usage").size_full().overflow_y_scroll().px(16).py(8).gap(5).border_t(1).border_color(t.border).text_size(12).text_color(t.foreground)
       .child(h_flex().h(18).flex_none().items_center().justify_between().text_size(11.5).text_color(t.dim)
         .child(div().font_medium().child("Usage"))
         .child(div().child(!at ? "reading…" : now - at < 60000 ? "just now" : `${age(at, now)} ago`)));
@@ -90,29 +90,30 @@ export default class Fleet extends View {
         .child(s.machines.map((m) => `${m.machine ?? this.here} ${tokens(m.tokens)}`).join(" · "))));
   }
 
-  // A reading whose reset time has passed is out of date, so it shows as a dash.
+  // One line per window, with its reset; a reading whose reset has passed shows a dash.
   account(t, a, now) {
-    const gone = (reset) => reset != null && reset * 1000 < now;
-    const meter = (label, pct, reset) => {
-      const v = pct == null || gone(reset) ? null : Math.min(100, pct);
+    const windows = [["5h", a.five, a.fiveReset], ["7d", a.seven, a.sevenReset]].filter(([, pct, reset]) => pct != null || reset != null);
+    const line = ([label, pct, reset]) => {
+      const gone = reset != null && reset * 1000 < now;
+      const v = pct == null || gone ? null : Math.min(100, pct);
       const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
-      return h_flex().flex_1().min_w(0).gap(4).items_center()
-        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(label))
+      return h_flex().id(`acct-${a.name}-${label}`).h(16).gap(5).items_center()
+        .tooltip(reset && !gone ? `${label} window resets ${clock(reset * 1000, now)}` : `${label} window: no current reading`)
+        .child(div().w(16).flex_none().text_size(10.5).text_color(t.dim).child(label))
         .child(div().flex_1().min_w(12).h(5).rounded(3).bg(t.raised).child(div().h_full().rounded(3).bg(color).w(`${v ?? 0}%`)))
-        .child(div().w(30).flex_none().text_size(11).text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`));
+        .child(div().w(30).flex_none().text_right().text_size(11).text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`))
+        .child(div().w(40).flex_none().text_right().text_size(11).text_color(t.dim).child(reset && !gone ? until(reset - now / 1000) : ""));
     };
     const tip = [
-      a.fiveReset && !gone(a.fiveReset) ? `5h resets in ${span(a.fiveReset - now / 1000)}` : null,
-      a.sevenReset && !gone(a.sevenReset) ? `7d resets in ${span(a.sevenReset - now / 1000)}` : null,
       a.extra != null ? `extra usage ${Math.round(a.extra)}%` : null,
       a.fable != null ? `Fable this week ${Math.round(a.fable)}%` : null,
       `read ${now - a.at < 60000 ? "just now" : `${age(a.at, now)} ago`}`,
     ].filter(Boolean).join(" · ");
-    return h_flex().id(`acct-${a.name}`).h(20).flex_none().gap(8).items_center().tooltip(tip)
-      .child(div().w(78).flex_none().truncate().text_color(t.muted).child(a.name))
-      .child(meter("5h", a.five, a.fiveReset))
-      .child(meter("7d", a.seven, a.sevenReset));
+    return h_flex().flex_none().gap(8).items_start()
+      .child(div().id(`acct-${a.name}`).w(78).h(16).flex_none().truncate().text_color(t.muted).tooltip(tip).child(a.name))
+      .child(v_flex().flex_1().min_w(0).gap(2).children(windows.map(line)));
   }
+
 
   async machines() {
     let list = [];

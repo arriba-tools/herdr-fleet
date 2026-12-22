@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -191,4 +191,11 @@ test("usageSummary adds machines up and keeps each account's freshest limits", (
 
 test("tokens shortens counts", () => {
   assert.deepEqual([999, 12_400, 3_300_000, 45_000_000, 1_673_000_000, 13_600_000_000].map(tokens), ["999", "12k", "3.3M", "45M", "1.7B", "14B"]);
+});
+
+test("until and clock say when a window resets", () => {
+  assert.deepEqual([30, 41 * 60, 2 * 3600 + 5 * 60, 4 * 86400 + 6 * 3600 + 59 * 60, -5].map(until), ["0m", "41m", "2h05m", "4d6h", "0m"]);
+  const now = new Date(2026, 11, 22, 14, 0).getTime();
+  assert.equal(clock(new Date(2026, 11, 22, 16, 12).getTime(), now), "4:12 PM");
+  assert.equal(clock(new Date(2026, 11, 25, 0, 5).getTime(), now), "Fri 12:05 AM");
 });

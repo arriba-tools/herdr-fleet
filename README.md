@@ -67,7 +67,7 @@ A mod can only import its own files, so the script copies Herdr's sidebar mod to
 
 The script also puts a Usage section at the bottom of that list:
 
-- **Each account's limits**: the 5-hour and 7-day windows, as bars that turn amber at 70% and red at 90%. The tooltip gives the resets, extra usage, the weekly Fable share and how old the reading is. A window whose reset has passed shows a dash until a session on that account reads it again.
+- **Each account's limits**: a line for each of its 5-hour and 7-day windows, with a bar that turns amber at 70% and red at 90% and the time left until the window resets. Hover a line for the reset's clock time, or the account for its extra usage, weekly Fable share and how old the reading is. A window whose reset has passed shows a dash until a session on that account reads it again; a window the account does not report is left out.
 - **Tokens**: today and the last 7 days across every machine, with a bar per day and today's output tokens. The tooltip gives the share read from cache.
 - **Machines**: today's tokens on each, busiest first.
 
