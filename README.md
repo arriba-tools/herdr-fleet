@@ -53,6 +53,14 @@ Herdr replaces its own layouts on every start, so the script copies the main lay
 
 At the bottom of Fleet, every Fly sprite in your selected organization, grouped by project (the name before `-sprite<n>`), projects with a running sprite first. Each sprite shows its number, a filled dot and how long it has been running, or a hollow dot when cold; sprite 1, 2, ... line up across projects. Hover one for its full name and when it started. It comes from Fly's list, so it says whether a sprite is running, not how busy it is.
 
+## GitHub bar
+
+```sh
+herdr-fleet/scripts/github.sh
+```
+
+Along the bottom of the `main-fleet` work area, level with the sidebar's footer, your unread GitHub notifications in a row, newest first. Every 5 seconds the row steps along by one, and it holds still while the pointer is over it; the arrows at the right step it by hand. Each shows its kind (pull request, issue, release, CI, discussion), repository, title, why you got it and how long ago. Review requests, mentions, assignments and security alerts are red. Click one to open it in the browser, which also marks it read on GitHub, or the GitHub mark and count for the notifications page. `scripts/github.sh --undo` takes the bar out.
+
 ## Agents by status in the sidebar
 
 ```sh
@@ -81,6 +89,7 @@ Claude Code hands each session's limits to the status line command. `~/.claude/s
 - `hc machine ls --json` every 30 seconds.
 - `wait-arriba print --json` on each connected machine every 10 seconds (or as set), through hc's own connection, while Fleet is open and the Herdr window is visible. Fleet views in several tabs share one set of readings. It runs under `sh -c` with `~/.local/bin` and `~/.cargo/bin` added to PATH, and then reads the load average (`/proc/loadavg` or `sysctl -n vm.loadavg`), `ps` for the top programs and running waits, and on Linux `systemctl --user` for running `systemd-run` units. Where `sh` fails, it runs `wait-arriba` directly and shows CPU and memory only.
 - `hostname -s` once, to name this computer's card.
+- For the GitHub bar, `gh api notifications` every minute, with the login `gh` already has.
 - `fly sprites list --json` every 15 minutes, with `~/.fly/bin` added to PATH. It asks Fly's API, not the sprites, so a cold sprite stays cold.
 - For the Usage section, a Python script on each connected machine every 5 minutes, under `python3` or else `python`. It adds up the tokens in the transcripts of the last 8 days, reading only what each file gained since its last run, and stops after 40 seconds, carrying on next time. It keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes.
 

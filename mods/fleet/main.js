@@ -5,6 +5,7 @@ import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, ord
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites } from "./sprites.js";
+import { GITHUB, readGithub } from "./github.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
@@ -22,6 +23,7 @@ const ALERT = { at: 0, badge: null, seen: new Set(), seeded: false }; // one per
 export default class Fleet extends View {
   init(_props, cx) {
     if (props()?.usage) return this.initUsage(cx);
+    if (props()?.github) return this.initGithub(cx);
     this.list = null;
     this.here = "this computer";
     this.open = new Set();
@@ -47,6 +49,58 @@ export default class Fleet extends View {
       this.alert();
     });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
+  }
+
+  // The GitHub bar: unread notifications in a row that steps along one every few seconds, held
+  // still while the pointer is over it.
+  initGithub(cx) {
+    this.mode = "github";
+    this.step = 0;
+    this.hold = false;
+    if (checking()) return;
+    cx.spawn(async (cx) => { await readGithub(true); cx.notify(); });
+    cx.timer.every(15000, (cx) => cx.spawn(async (cx) => { if (await readGithub()) cx.notify(); }));
+    cx.timer.every(5000, (cx) => {
+      if (!this.hold && (GITHUB.list?.length ?? 0) > 1) { this.step++; cx.notify(); }
+    });
+  }
+
+  githubView(t) {
+    const now = Date.now();
+    const list = GITHUB.list ?? [];
+    const n = list.length;
+    const start = n ? ((this.step % n) + n) % n : 0;
+    const tape = [...list.slice(start), ...list.slice(0, start)];
+    const loud = new Set(["review requested", "mentioned", "team mentioned", "assigned", "approval requested", "security alert"]);
+    const icon = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion" };
+    const open = (url) => exec("open", [url]).catch(() => {});
+    const button = (id, glyph, tip, act) => h_flex().id(id).size(22).flex_none().items_center().justify_center().rounded(6)
+      .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(tip)
+      .on_click((_e, cx) => { act(); cx.notify(); }).child(svg(`mods/workspace-chrome/${glyph}.svg`).size(13));
+    const item = (x) => h_flex().id(`gh-${x.id}`).flex_none().h(24).px(6).gap(6).items_center().rounded(6)
+      .cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip(`${x.repo} · ${x.title}\n${x.reason} · ${age(x.at, now)} ago`)
+      .on_click(() => open(x.link))
+      .child(svg(`mods/fleet/${icon[x.type] ?? "bell"}.svg`).size(13).flex_none().text_color(loud.has(x.reason) ? t.blocked : t.dim))
+      .child(div().flex_none().text_color(t.dim).child(x.repo.split("/").pop()))
+      .child(div().max_w(320).truncate().child(x.title))
+      .child(div().flex_none().text_size(11).text_color(loud.has(x.reason) ? t.blocked : t.dim).child(`${x.reason} · ${age(x.at, now)}`));
+    return h_flex().id("github").size_full().pl(10).pr(8).gap(8).items_center().bg(t.background).border_t(1).border_color(t.border)
+      .text_size(12).text_color(t.foreground)
+      .on_hover((hovered) => { this.hold = hovered; })
+      .child(h_flex().id("gh-all").flex_none().h(24).px(6).gap(6).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+        .tooltip(GITHUB.error ? `gh: ${GITHUB.error}` : "Open GitHub notifications")
+        .on_click(() => open("https://github.com/notifications"))
+        .child(svg("icons/gh.svg").size(14).flex_none().text_color(t.foreground))
+        .child(div().px(5).rounded(8).text_size(11).bg(n ? t.selected : t.raised).text_color(n ? t.foreground : t.dim).child(String(n))))
+      .child(div().w(1).h(16).flex_none().bg(t.border))
+      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(14).items_center()
+        .when(!GITHUB.list, (el) => el.child(div().text_color(t.dim).child(GITHUB.error ? `gh: ${GITHUB.error}` : "Reading GitHub…")))
+        .when(Boolean(GITHUB.list) && !n, (el) => el.child(div().text_color(t.dim).child("No unread notifications")))
+        .children(tape.map(item)))
+      .when(n > 1, (el) => el
+        .child(button("gh-prev", "chevron-left", "Previous", () => { this.step--; }))
+        .child(button("gh-next", "chevron-right", "Next", () => { this.step++; })));
   }
 
   initUsage(cx) {
@@ -188,6 +242,7 @@ export default class Fleet extends View {
   render() {
     const t = theme();
     if (this.mode === "usage") return this.usageView(t);
+    if (this.mode === "github") return this.githubView(t);
     const c = conf();
     let cards = this.list ? fleet(this.list, terminals()) : [];
     if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");

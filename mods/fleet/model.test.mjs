@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -212,4 +212,22 @@ test("spriteGroups groups sprites by project, running projects first", () => {
     ["voy", 1, ["voy-sprite2", "voy-sprite10"]], ["alpha", 0, ["alpha-sprite1"]], ["zlib", 0, ["zlib-sprite1", "zlib-sprite2"]],
   ]);
   assert.equal(parseSprites("Error: not logged in"), null);
+});
+
+test("parseNotifications reads gh's list, newest first, with each page's link", () => {
+  const sample = [
+    { id: 1, reason: "subscribed", updated_at: "2026-12-20T16:17:35Z", repository: { full_name: "o/r" }, subject: { type: "Release", title: "v1", url: "https://api.github.com/repos/o/r/releases/9" } },
+    { id: 2, reason: "review_requested", updated_at: "2026-12-23T02:14:18Z", repository: { full_name: "o/r" }, subject: { type: "PullRequest", title: "Fix", url: "https://api.github.com/repos/o/r/pulls/12" } },
+    { id: 3, reason: "ci_activity", updated_at: "2026-12-22T02:14:18Z", repository: { full_name: "o/r" }, subject: { type: "CheckSuite", title: "CI failed", url: null } },
+    { id: 4, reason: "new_thing", updated_at: "2026-12-21T02:14:18Z", repository: { full_name: "o/r" }, subject: { type: "Issue", title: "Bug", url: "https://api.github.com/repos/o/r/issues/7" } },
+  ];
+  const list = parseNotifications(JSON.stringify(sample));
+  assert.deepEqual(list.map((n) => [n.id, n.reason, n.link]), [
+    ["2", "review requested", "https://github.com/o/r/pull/12"],
+    ["3", "CI", "https://github.com/o/r/actions"],
+    ["4", "new thing", "https://github.com/o/r/issues/7"],
+    ["1", "watching", "https://github.com/o/r/releases"],
+  ]);
+  assert.equal(notificationLink({ repo: "o/r", type: "Commit", url: "https://api.github.com/repos/o/r/commits/abc" }), "https://github.com/o/r/commit/abc");
+  assert.equal(parseNotifications("gh: not logged in"), null);
 });
