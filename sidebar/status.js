@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, shared, setShared, layoutOptions } from "herdr";
+import { agents, terminals, shared, setShared, layoutOptions, openOverlay } from "herdr";
 import { SORTS, GROUP_RANK, viewOf, arrangeAgents, markRecent } from "./view.js";
 
 export const MOD = "sheet-side-fleet";
@@ -55,6 +55,8 @@ export function statusList(list, t, v) {
   };
   return list.rows(t, false, { folded: v.helpers === "fold", needing, arrange });
 }
+
+export const spaceMenu = (id) => openOverlay({ mod: MOD, kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
 
 export function agentsTitle(t) {
   const needs = blocked().size;

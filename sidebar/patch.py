@@ -4,6 +4,11 @@ import sys
 
 EDITS = {
     "agents.js": [
+        ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
+         'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
+         'import { spaceMenu } from "./status.js";\n'),
+        ('      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .when(Boolean(pic)',
+         '      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .on_mouse_down("right", () => spaceMenu(a.space))\n      .when(Boolean(pic)'),
         ("  rows(t, rail) {\n",
          "  rows(t, rail, under = null) {\n"),
         ("    const byPriority = !groupedBySpace();\n",

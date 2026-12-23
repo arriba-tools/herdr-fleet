@@ -67,7 +67,7 @@ Along the bottom of the `main-fleet` work area, level with the sidebar's footer,
 herdr-fleet/scripts/sidebar.sh
 ```
 
-In the `main-fleet` layout, the sidebar's Spaces list gives way to every agent grouped by status: Needs you, Working, Done, Recently idle (stopped within 4 hours) and Idle, folded. Each agent is named by its space, with its helpers, status and age. The separate Agents list is hidden. The heading counts what needs you, helpers included. In the folded rail, spaces show as before.
+In the `main-fleet` layout, the sidebar's Spaces list gives way to every agent grouped by status: Needs you, Working, Done, Recently idle (stopped within 4 hours) and Idle, folded. Each agent is named by its space, with its helpers, status and age. Right-click an agent for its space's menu: Rename, worktrees, Color and Close. The separate Agents list is hidden. The heading counts what needs you, helpers included. In the folded rail, spaces show as before.
 
 - **Sort** under the heading: Listed, Status, Recent or Name, each either way (such as Needs you first or Idle first), and Show idle agents (focused and pinned agents always show). The order holds within each group, and `agent.next` and `agent.select` follow it.
 - **Collapse all / Expand all** folds every agent's helpers, or opens them all. An agent's own arrow still folds just that one. A folded agent keeps its helpers that need you in view, and its count turns red.
