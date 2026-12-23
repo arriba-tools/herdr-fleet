@@ -220,6 +220,7 @@ test("parseNotifications reads gh's list, newest first, with each page's link", 
     { id: 2, reason: "review_requested", updated_at: "2026-12-23T02:14:18Z", repository: { full_name: "o/r" }, subject: { type: "PullRequest", title: "Fix", url: "https://api.github.com/repos/o/r/pulls/12" } },
     { id: 3, reason: "ci_activity", updated_at: "2026-12-22T02:14:18Z", repository: { full_name: "o/r" }, subject: { type: "CheckSuite", title: "CI failed", url: null } },
     { id: 4, reason: "new_thing", updated_at: "2026-12-21T02:14:18Z", repository: { full_name: "o/r" }, subject: { type: "Issue", title: "Bug", url: "https://api.github.com/repos/o/r/issues/7" } },
+    { id: 5, unread: false, reason: "mention", updated_at: "2026-12-23T03:00:00Z", repository: { full_name: "o/r" }, subject: { type: "Issue", title: "Read", url: null } },
   ];
   const list = parseNotifications(JSON.stringify(sample));
   assert.deepEqual(list.map((n) => [n.id, n.reason, n.link]), [

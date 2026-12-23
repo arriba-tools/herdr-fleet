@@ -352,12 +352,12 @@ export function notificationLink(n) {
   return { Release: `${repo}/releases`, CheckSuite: `${repo}/actions`, Discussion: `${repo}/discussions`, RepositoryVulnerabilityAlert: `${repo}/security` }[n.type] ?? repo;
 }
 
-// `gh api notifications`, newest first, as [{id, type, title, repo, reason, at, link}]; null when it is not that.
+// `gh api notifications`, unread only and newest first, as [{id, type, title, repo, reason, at, link}]; null when it is not that.
 export function parseNotifications(stdout) {
   let j;
   try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
   if (!Array.isArray(j)) return null;
-  return j.filter((n) => n?.subject && n?.repository).map((n) => {
+  return j.filter((n) => n?.subject && n?.repository && n.unread !== false).map((n) => {
     const item = { id: String(n.id), type: n.subject.type ?? "", title: n.subject.title ?? "", repo: n.repository.full_name ?? "", url: n.subject.url ?? null,
       reason: REASONS[n.reason] ?? String(n.reason ?? "").replace(/_/g, " "), at: Date.parse(n.updated_at) || 0 };
     return { ...item, link: notificationLink(item) };
