@@ -59,7 +59,7 @@ At the bottom of Fleet, every Fly sprite in your selected organization, grouped 
 herdr-fleet/scripts/github.sh
 ```
 
-Along the bottom of the `main-fleet` work area, level with the sidebar's footer, your unread GitHub notifications in a row, newest first. Every 5 seconds the row steps along by one, and it holds still while the pointer is over it; the arrows at the right step it by hand. Each shows its kind (pull request, issue, release, CI, discussion), repository, title, why you got it and how long ago. Review requests, mentions, assignments and security alerts are red. Click one to open it in the browser, which also marks it read on GitHub, or the GitHub mark and count for the notifications page. `scripts/github.sh --undo` takes the bar out.
+Along the bottom of the `main-fleet` work area, level with the sidebar's footer, your unread GitHub notifications in a row, newest first. Every 5 seconds the row steps along by one, and it holds still while the pointer is over it; the arrows at the right step it by hand. Each shows its kind (pull request, issue, release, CI, discussion), repository, title, why you got it and how long ago. Review requests, mentions, assignments and security alerts are red. Click one to open it in the browser; GitHub marks a pull request or issue read once you view it, while releases and CI open their repository's page. The GitHub mark and count open the notifications page. `scripts/github.sh --undo` takes the bar out.
 
 ## Agents by status in the sidebar
 
