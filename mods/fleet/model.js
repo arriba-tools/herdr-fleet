@@ -172,8 +172,13 @@ export function cpuSample(j, at = Date.now(), load = null) {
     cores,
     mem: j?.memory?.used_percent ?? null,
     load,
+    ...(Array.isArray(j?.gpus) ? { gpus: j.gpus.map((g) => ({ name: g.name, busy: g.busy_percent ?? 0, used: g.memory?.used ?? null, total: g.memory?.total ?? null })) } : {}),
   };
 }
+
+const gib = (bytes) => `${(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0)} GiB`;
+
+export const gpuTip = (g) => [g.name, `${Math.round(g.busy)}% busy`, g.total ? `${gib(g.used)} of ${gib(g.total)}` : "shares the machine's memory"].join(" · ");
 
 export const SETTINGS = [
   { key: "sort", label: "Sort machines", default: "listed", choices: [["listed", "hc order"], ["cpu", "CPU"], ["load", "Load/CPU"], ["name", "Name"]] },

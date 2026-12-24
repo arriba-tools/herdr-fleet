@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, gpuTip } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites } from "./sprites.js";
@@ -383,6 +383,7 @@ export default class Fleet extends View {
         .child(div().text_size(13).font_semibold().text_color(hot ? t.blocked : t.foreground).child(pct(s?.busy))))
       .child(h_flex().h(METER_H).gap(10).items_end()
         .child(this.cores(t, s))
+        .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
         .child(div().flex_1())
         .child(this.history(t, m.name)))
       .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
@@ -401,6 +402,7 @@ export default class Fleet extends View {
     if (s.error && !s.cores) return `CPU: ${s.error}`;
     const parts = [`mem ${pct(s.mem)}`, `${s.cpus} CPUs`];
     if (s.load != null) parts.push(`load ${s.load.toFixed(1)}`);
+    if (s.gpus?.length) parts.push(`gpu ${s.gpus.map((g) => pct(g.busy)).join(" ")}`);
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
@@ -434,6 +436,12 @@ export default class Fleet extends View {
     return h_flex().h(METER_H).gap(1).items_end().children((s?.cores ?? []).map((c) =>
       div().w(5).h(Math.max(2, Math.round((c.busy / 100) * METER_H)))
         .bg(c.busy >= 90 ? t.blocked : c.efficiency ? fade(t.accent) : t.accent)));
+  }
+
+  gpus(t, s, key) {
+    return h_flex().h(METER_H).gap(2).items_end().children(s.gpus.map((g, i) =>
+      div().id(`gpu-${key}-${i}`).w(8).h(METER_H).flex().items_end().bg(t.raised).tooltip(gpuTip(g))
+        .child(div().w_full().h(Math.max(2, Math.round((g.busy / 100) * METER_H))).bg(g.busy >= 90 ? t.blocked : t.ansi5))));
   }
 
   history(t, name) {

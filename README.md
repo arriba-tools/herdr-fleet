@@ -6,7 +6,7 @@
 
 ## Install
 
-Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see. Then, on the computer running Herdr:
+Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, or 1.4 for its GPU too. Then, on the computer running Herdr:
 
 ```sh
 git clone https://github.com/arriba-tools/herdr-fleet
@@ -36,8 +36,8 @@ Run it again after pulling. The other scripts below are optional.
 Each machine is a card:
 
 - **Header:** a green dot when hc is connected, the name and CPU use.
-- **Meters:** a bar per CPU (efficiency cores dimmer, red from 90%), and the last 24 CPU totals.
-- **Vitals:** memory, CPU count, and 1-minute load on macOS and Linux.
+- **Meters:** a bar per CPU (efficiency cores dimmer, red from 90%), a magenta bar per GPU, and the last 24 CPU totals.
+- **Vitals:** memory, CPU count, 1-minute load on macOS and Linux, and GPU use.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed, working and recently done, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.

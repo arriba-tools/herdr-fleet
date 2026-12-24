@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -75,6 +75,21 @@ test("cpuSample lists one value per CPU and keeps efficiency cores apart", () =>
     at: 7, busy: 50, cpus: 3, mem: 41.5, load: null,
     cores: [{ busy: 20, efficiency: true }, { busy: 70, efficiency: false }, { busy: 60, efficiency: false }],
   });
+});
+
+test("cpuSample keeps each GPU's use and memory, and adds nothing for an older wait-arriba", () => {
+  const s = cpuSample({
+    cpu: { busy_percent: 5, cpus: 1 }, cores: [], memory: { used_percent: 10 },
+    gpus: [{ name: "Apple M5", busy_percent: 78.4, memory: null }, { name: "RTX 4070", busy_percent: 3, memory: { used: 6 * 2 ** 30, total: 12 * 2 ** 30 } }],
+  }, 1);
+  assert.deepEqual(s.gpus, [
+    { name: "Apple M5", busy: 78.4, used: null, total: null },
+    { name: "RTX 4070", busy: 3, used: 6 * 2 ** 30, total: 12 * 2 ** 30 },
+  ]);
+  assert.deepEqual(cpuSample({ gpus: [] }).gpus, []);
+  assert.equal("gpus" in cpuSample({ cpu: { busy_percent: 5 } }), false);
+  assert.equal(gpuTip(s.gpus[0]), "Apple M5 · 78% busy · shares the machine's memory");
+  assert.equal(gpuTip(s.gpus[1]), "RTX 4070 · 3% busy · 6.0 GiB of 12 GiB");
 });
 
 test("columns puts each card in the shortest column", () => {
