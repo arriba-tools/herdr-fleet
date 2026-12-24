@@ -35,9 +35,9 @@ Run it again after pulling. The other scripts below are optional.
 
 Each machine is a card:
 
-- **Header:** a green dot when hc is connected, the name and CPU use.
-- **Meters:** labeled CPU, GPU and MEM bars: one per CPU (efficiency cores dimmer), one per GPU and one for memory, each red from 90%; then the last 24 CPU totals.
-- **Vitals:** memory, CPU count, 1-minute load on macOS and Linux, and GPU use.
+- **Header:** a green dot when hc is connected, the name, and CPU, GPU and memory use.
+- **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU and a teal bar for memory, in the header's order and each red from 90%; then the last 24 CPU totals.
+- **Vitals:** CPU count, and 1-minute load on macOS and Linux.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed, working and recently done, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.

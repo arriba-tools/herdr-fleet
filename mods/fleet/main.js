@@ -362,7 +362,6 @@ export default class Fleet extends View {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
-    const hot = (s?.busy ?? 0) >= 90;
     const rest = c.resting === "show" ? [] : m.agents.filter((a) => resting(a));
     const idle = rest.filter((a) => a.status === "idle").length;
     const foot = [];
@@ -380,11 +379,11 @@ export default class Fleet extends View {
         .child(div().font_semibold().truncate().child(m.name ?? this.here))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .child(div().flex_1())
-        .child(div().text_size(13).font_semibold().text_color(hot ? t.blocked : t.foreground).child(pct(s?.busy))))
+        .child(this.readings(t, s)))
       .child(h_flex().h(METER_H).gap(10).items_end()
-        .child(this.meter(t, "CPU", this.cores(t, s, key)))
-        .when((s?.gpus ?? []).length > 0, (el) => el.child(this.meter(t, "GPU", this.gpus(t, s, key))))
-        .when(s?.mem != null, (el) => el.child(this.meter(t, "MEM", this.bar(t, `mem-${key}`, s.mem, t.ansi6, "Memory in use, red from 90%"))))
+        .child(this.cores(t, s, key))
+        .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
+        .when(s?.mem != null, (el) => el.child(this.bar(t, `mem-${key}`, s.mem, t.ansi6, "Memory in use, red from 90%")))
         .child(div().flex_1())
         .child(this.history(t, m.name, key, c)))
       .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
@@ -401,9 +400,8 @@ export default class Fleet extends View {
   vitals(s, up, c) {
     if (!s) return up ? "measuring…" : "not connected";
     if (s.error && !s.cores) return `CPU: ${s.error}`;
-    const parts = [`mem ${pct(s.mem)}`, `${s.cpus} CPUs`];
+    const parts = [`${s.cpus} CPUs`];
     if (s.load != null) parts.push(`load ${s.load.toFixed(1)}`);
-    if (s.gpus?.length) parts.push(`gpu ${s.gpus.map((g) => pct(g.busy)).join(" ")}`);
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
@@ -433,10 +431,15 @@ export default class Fleet extends View {
       .child(div().flex_none().text_size(11).text_color(t.dim).child(wait && j.timeout ? `${span(j.secs)} of ${j.timeout}` : span(j.secs)));
   }
 
-  meter(t, name, bars) {
-    return h_flex().flex_none().h(METER_H).gap(4).items_center()
-      .child(div().text_size(10).text_color(t.dim).child(name))
-      .child(bars);
+  // CPU, GPU and memory use, in the order of their bars below.
+  readings(t, s) {
+    const value = (v) => div().font_semibold().text_color(Math.round(v ?? 0) >= 90 ? t.blocked : t.foreground).child(pct(v));
+    const item = (name, values) => h_flex().flex_none().gap(4).items_center()
+      .child(div().text_size(10.5).text_color(t.dim).child(name)).children(values.map(value));
+    return h_flex().flex_none().gap(10).items_center().text_size(12)
+      .child(item("CPU", [s?.busy]))
+      .when((s?.gpus ?? []).length > 0, (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
+      .when(s?.mem != null, (el) => el.child(item("MEM", [s.mem])));
   }
 
   bar(t, id, value, color, tip) {
