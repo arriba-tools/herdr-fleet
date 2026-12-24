@@ -52,7 +52,7 @@ export function fleet(list, terms) {
   return [...by.values()];
 }
 
-const DONE_FOLDS_AFTER = 12 * 3600 * 1000;
+const DONE_FOLDS_AFTER = 2 * 3600 * 1000;
 
 export const resting = (a, now = Date.now()) =>
   a.status === "idle" || (a.status === "done" && a.since != null && now - a.since > DONE_FOLDS_AFTER);

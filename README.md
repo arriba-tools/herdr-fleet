@@ -42,7 +42,7 @@ Each machine is a card:
 - **Agents:** blocked, failed, working and recently done, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.
 - **Jobs:** `wait-arriba` waits on the machine (◷), and on Linux `systemd-run --user` units (▸).
-- **Footer:** idle agents and those done over 12 hours ago, as counts. Click to show them.
+- **Footer:** idle agents and those done over 2 hours ago, as counts. Click to show them.
 
 Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`. Click an agent to go to its tab, or another row to peek at its terminal.
 

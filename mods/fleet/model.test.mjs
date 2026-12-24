@@ -47,10 +47,10 @@ test("fleet groups live terminals by machine, most urgent agents first", () => {
   assert.deepEqual(counts(here.agents), { blocked: 1, error: 0, working: 1, done: 0, idle: 1 });
 });
 
-test("resting folds idle agents and ones done over 12 hours ago", () => {
+test("resting folds idle agents and ones done over 2 hours ago", () => {
   const now = 100 * 3600 * 1000;
   assert.equal(resting({ status: "idle", since: now }, now), true);
-  assert.equal(resting({ status: "done", since: now - 13 * 3600 * 1000 }, now), true);
+  assert.equal(resting({ status: "done", since: now - 3 * 3600 * 1000 }, now), true);
   assert.equal(resting({ status: "done", since: now - 3600 * 1000 }, now), false);
   assert.equal(resting({ status: "done", since: null }, now), false);
   assert.equal(resting({ status: "working", since: 0 }, now), false);
