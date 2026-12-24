@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip, gpuName } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -90,15 +90,6 @@ test("cpuSample keeps each GPU's use and memory, and adds nothing for an older w
   assert.equal("gpus" in cpuSample({ cpu: { busy_percent: 5 } }), false);
   assert.equal(gpuTip(s.gpus[0]), "Apple M5 · 78% busy · shares the machine's memory");
   assert.equal(gpuTip(s.gpus[1]), "RTX 4070 · 3% busy · 6.0 GiB of 12 GiB");
-});
-
-test("gpuName drops vendor words and marks", () => {
-  assert.equal(gpuName("NVIDIA GeForce RTX 4070"), "RTX 4070");
-  assert.equal(gpuName("Intel(R) Graphics"), "Intel");
-  assert.equal(gpuName("Intel(R) Iris(R) Xe Graphics"), "Intel Iris Xe");
-  assert.equal(gpuName("Apple M5 Pro"), "M5 Pro");
-  assert.equal(gpuName("v3d GPU"), "v3d GPU");
-  assert.equal(gpuName(""), "GPU");
 });
 
 test("columns puts each card in the shortest column", () => {

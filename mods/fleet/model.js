@@ -178,9 +178,6 @@ export function cpuSample(j, at = Date.now(), load = null) {
 
 const gib = (bytes) => `${(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0)} GiB`;
 
-// "NVIDIA GeForce RTX 4070" reads "RTX 4070", "Intel(R) Iris(R) Xe Graphics" reads "Intel Iris Xe".
-export const gpuName = (name) => String(name ?? "").replace(/\((R|TM)\)/gi, "").replace(/\b(NVIDIA|GeForce|Graphics|Apple|Corporation)\b/gi, "").replace(/\s+/g, " ").trim() || "GPU";
-
 export const gpuTip = (g) => [g.name, `${Math.round(g.busy)}% busy`, g.total ? `${gib(g.used)} of ${gib(g.total)}` : "shares the machine's memory"].join(" · ");
 
 export const SETTINGS = [
