@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, gpuTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, gpuTip, gpuName } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites } from "./sprites.js";
@@ -11,6 +11,7 @@ const MACHINES_EVERY = 30000;
 const CARD_W = 340;
 const PANE_W = 400;
 const METER_H = 24;
+const SIDE_W = HISTORY_KEEP * 4;
 const JOBS_SHOWN = 5;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -362,7 +363,6 @@ export default class Fleet extends View {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
-    const hot = (s?.busy ?? 0) >= 90;
     const rest = c.resting === "show" ? [] : m.agents.filter((a) => resting(a));
     const idle = rest.filter((a) => a.status === "idle").length;
     const foot = [];
@@ -378,14 +378,20 @@ export default class Fleet extends View {
       .child(h_flex().gap(8).items_center()
         .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
         .child(div().font_semibold().truncate().child(m.name ?? this.here))
-        .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
+        .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " ")))))
+      .child(h_flex().h(METER_H).gap(8).items_center()
+        .child(this.label(t, "CPU", s?.busy))
+        .child(this.cores(t, s, key))
         .child(div().flex_1())
-        .child(div().text_size(13).font_semibold().text_color(hot ? t.blocked : t.foreground).child(pct(s?.busy))))
-      .child(h_flex().h(METER_H).gap(10).items_end()
-        .child(this.cores(t, s))
-        .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
-        .child(div().flex_1())
-        .child(this.history(t, m.name)))
+        .child(this.history(t, m.name, key, c)))
+      .when(s?.mem != null, (el) => el.child(h_flex().h(14).gap(8).items_center()
+        .child(this.label(t, "MEM", s.mem))
+        .child(this.level(t, s.mem, t.ansi6))
+        .child(div().w(SIDE_W).flex_none())))
+      .children((s?.gpus ?? []).map((g, i) => h_flex().id(`gpu-${key}-${i}`).h(14).gap(8).items_center().tooltip(gpuTip(g))
+        .child(this.label(t, "GPU", g.busy))
+        .child(this.level(t, g.busy, t.ansi5))
+        .child(div().w(SIDE_W).flex_none().truncate().text_size(11).text_color(t.dim).child(gpuName(g.name)))))
       .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
@@ -400,9 +406,8 @@ export default class Fleet extends View {
   vitals(s, up, c) {
     if (!s) return up ? "measuring…" : "not connected";
     if (s.error && !s.cores) return `CPU: ${s.error}`;
-    const parts = [`mem ${pct(s.mem)}`, `${s.cpus} CPUs`];
+    const parts = [`${s.cpus} CPUs`];
     if (s.load != null) parts.push(`load ${s.load.toFixed(1)}`);
-    if (s.gpus?.length) parts.push(`gpu ${s.gpus.map((g) => pct(g.busy)).join(" ")}`);
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
@@ -432,20 +437,30 @@ export default class Fleet extends View {
       .child(div().flex_none().text_size(11).text_color(t.dim).child(wait && j.timeout ? `${span(j.secs)} of ${j.timeout}` : span(j.secs)));
   }
 
-  cores(t, s) {
-    return h_flex().h(METER_H).gap(1).items_end().children((s?.cores ?? []).map((c) =>
+  // A meter's name and value in a fixed column, so the bars of every row start together.
+  label(t, name, value) {
+    return h_flex().w(62).flex_none().gap(4).items_center().text_size(11)
+      .child(div().w(26).text_color(t.dim).child(name))
+      .child(div().font_semibold().text_color((value ?? 0) >= 90 ? t.blocked : t.foreground).child(pct(value)));
+  }
+
+  level(t, value, color) {
+    const v = Math.min(100, Math.max(0, value ?? 0));
+    return div().flex_1().h(6).rounded(3).bg(t.raised).overflow_hidden()
+      .child(div().h_full().w(`${v}%`).rounded(3).bg(v >= 90 ? t.blocked : color));
+  }
+
+  cores(t, s, key) {
+    return h_flex().id(`cores-${key}`).h(METER_H).gap(1).items_end()
+      .tooltip("Each CPU's use, red from 90%; dimmer bars are efficiency cores")
+      .children((s?.cores ?? []).map((c) =>
       div().w(5).h(Math.max(2, Math.round((c.busy / 100) * METER_H)))
         .bg(c.busy >= 90 ? t.blocked : c.efficiency ? fade(t.accent) : t.accent)));
   }
 
-  gpus(t, s, key) {
-    return h_flex().h(METER_H).gap(2).items_end().children(s.gpus.map((g, i) =>
-      div().id(`gpu-${key}-${i}`).w(8).h(METER_H).flex().items_end().bg(t.raised).tooltip(gpuTip(g))
-        .child(div().w_full().h(Math.max(2, Math.round((g.busy / 100) * METER_H))).bg(g.busy >= 90 ? t.blocked : t.ansi5))));
-  }
-
-  history(t, name) {
-    return h_flex().w(HISTORY_KEEP * 4).h(METER_H).gap(1).items_end().justify_end().bg(t.raised).children((HISTORY.get(name) ?? []).map((b) =>
+  history(t, name, key, c) {
+    return h_flex().id(`history-${key}`).w(SIDE_W).flex_none().h(METER_H).gap(1).items_end().justify_end().bg(t.raised)
+      .tooltip(`Total CPU use, last ${Math.round((HISTORY_KEEP * c.every) / 60)} minutes`).children((HISTORY.get(name) ?? []).map((b) =>
       div().w(3).h(Math.max(1, Math.round(((b ?? 0) / 100) * METER_H))).bg((b ?? 0) >= 90 ? t.blocked : t.muted)));
   }
 
