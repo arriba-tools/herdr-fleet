@@ -10,6 +10,12 @@ export const view = () => viewOf(shared(KEY), layoutOptions().helpers === "folde
 const save = (patch) => setShared(KEY, { ...(shared(KEY) ?? {}), ...patch });
 const stop = (_e, cx) => cx.stop_propagation();
 
+// Each terminals() call copies every terminal. Herdr cuts off a render after 50 ms and shows
+// "This view could not be re-rendered", so a render reads them once: render() calls newFrame().
+let frame = null;
+export const newFrame = () => { frame = null; };
+export const allTerminals = () => (frame ??= terminals());
+
 function choices() {
   try {
     const value = JSON.parse(localStorage.getItem("helpers.folded") ?? "{}");
@@ -20,7 +26,7 @@ function choices() {
 // Rows marked "Needs you": agents, and helpers that are blocked or failed under a listed agent.
 function blocked() {
   const listed = new Map(agents().map((a) => [a.address, a]));
-  const all = terminals();
+  const all = allTerminals();
   const parentOf = new Map(all.map((k) => [k.address, k.parent]));
   const underListed = (address) => {
     for (let p = parentOf.get(address), n = 0; p && n < 32; p = parentOf.get(p), n++) if (listed.has(p)) return true;
@@ -68,7 +74,7 @@ export function agentsTitle(t) {
 export function anyOpen() {
   const fold = view().helpers === "fold";
   const picked = choices();
-  const parents = new Set(terminals().filter((k) => k.parent && k.state === "live").map((k) => k.parent));
+  const parents = new Set(allTerminals().filter((k) => k.parent && k.state === "live").map((k) => k.parent));
   return agents().some((a) => parents.has(a.address) && !(picked[a.address] ?? fold));
 }
 

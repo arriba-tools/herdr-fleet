@@ -6,7 +6,9 @@ EDITS = {
     "agents.js": [
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
-         'import { spaceMenu } from "./status.js";\n'),
+         'import { allTerminals, spaceMenu } from "./status.js";\n'),
+        ("    const all = terminals();\n",
+         "    const all = allTerminals();\n"),
         ('      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .when(Boolean(pic)',
          '      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .on_mouse_down("right", () => spaceMenu(a.space))\n      .when(Boolean(pic)'),
         ("  rows(t, rail) {\n",
@@ -37,7 +39,9 @@ EDITS = {
     "main.js": [
         ('import { SpaceList } from "./spaces.js";\n',
          'import { SpaceList } from "./spaces.js";\n'
-         'import { agentsTitle, anyOpen, foldAll, foldIcon, sortBar } from "./status.js";\n'),
+         'import { agentsTitle, anyOpen, foldAll, foldIcon, newFrame, sortBar } from "./status.js";\n'),
+        ("  render() {\n    const t = theme();\n",
+         "  render() {\n    newFrame();\n    const t = theme();\n"),
         ("      this.spaces = new SpaceList(cx, persist);\n",
          "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"),
         ('this.heading(t, narrow ? "" : "Spaces")',
