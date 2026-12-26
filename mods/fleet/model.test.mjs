@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -201,6 +201,16 @@ test("usageSummary adds machines up and keeps each account's freshest limits", (
   assert.deepEqual(s.week.map((d) => d.day), lastDays("2026-12-22", 7));
   assert.equal(s.weekTotal, 170);
   assert.deepEqual(lastDays("2026-03-02", 3), ["2026-02-28", "2026-03-01", "2026-03-02"]);
+});
+
+test("mergeLimits keeps the highest reading of each account's latest window", () => {
+  const week = 1798570800;
+  const idle = { name: "me2", at: 9, seven: 65, sevenReset: week, five: 4, fiveReset: 1798300000, extra: 1 };
+  const busy = { name: "me2", at: 5, seven: 99, sevenReset: week, five: 80, fiveReset: 1798282000, extra: 2 };
+  assert.deepEqual(mergeLimits(idle, busy), { name: "me2", at: 9, seven: 99, sevenReset: week, five: 4, fiveReset: 1798300000, extra: 1 });
+  const lastWeek = { name: "me2", at: 20, seven: 100, sevenReset: week - 7 * 86400 };
+  assert.equal(mergeLimits(lastWeek, busy).seven, 99);
+  assert.equal(mergeLimits({ name: "me", at: 1, seven: 50 }, { name: "me", at: 2, seven: 40 }).seven, 40);
 });
 
 test("tokens shortens counts", () => {

@@ -268,13 +268,30 @@ export function lastDays(today, n) {
 const sum = (n) => (n ? n[0] + n[1] + n[2] + n[3] : 0);
 const bySpend = (by) => Object.values(by ?? {}).reduce((t, n) => [t[0] + n[0], t[1] + n[1], t[2] + n[2], t[3] + n[3]], [0, 0, 0, 0]);
 
-// usage: machine -> parsed probe. Each account shows its freshest reading from any machine.
+// An idle session keeps saving the limits of its last request, so the latest save can be old news.
+// Within one window use only grows, and the next window resets at least 5 hours later: the highest
+// reading of the latest window is the newest.
+function newestWindow(a, b, pct, reset) {
+  const [ra, rb] = [a[reset], b[reset]];
+  if (ra == null || rb == null) return a.at >= b.at ? a : b;
+  if (Math.abs(ra - rb) >= 3600) return ra > rb ? a : b;
+  return (a[pct] ?? -1) >= (b[pct] ?? -1) ? a : b;
+}
+
+export function mergeLimits(a, b) {
+  const five = newestWindow(a, b, "five", "fiveReset");
+  const seven = newestWindow(a, b, "seven", "sevenReset");
+  const fresh = a.at >= b.at ? a : b;
+  return { ...fresh, at: Math.max(a.at, b.at), five: five.five, fiveReset: five.fiveReset, seven: seven.seven, sevenReset: seven.sevenReset };
+}
+
+// usage: machine -> parsed probe. Each account merges its readings from every machine.
 export function usageSummary(usage, today) {
   const accounts = new Map();
   const days = new Map();
   let all = 0, out = 0, read = 0;
   for (const u of usage.values()) {
-    for (const l of u.limits) if (!accounts.has(l.name) || accounts.get(l.name).at < l.at) accounts.set(l.name, l);
+    for (const l of u.limits) accounts.set(l.name, accounts.has(l.name) ? mergeLimits(accounts.get(l.name), l) : l);
     for (const [day, by] of Object.entries(u.days)) days.set(day, (days.get(day) ?? 0) + sum(bySpend(by)));
     const t = bySpend(u.days[today]);
     all += sum(t);
