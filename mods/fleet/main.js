@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, gpuTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, gpuTip, diskFree, diskTip } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites } from "./sprites.js";
@@ -384,6 +384,7 @@ export default class Fleet extends View {
         .child(this.cores(t, s, key))
         .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
         .when(s?.mem != null, (el) => el.child(this.bar(t, `mem-${key}`, s.mem, t.ansi6, "Memory in use, red from 90%")))
+        .when(s?.disk != null, (el) => el.child(this.bar(t, `disk-${key}`, s.disk.used, t.ansi3, diskTip(s.disk))))
         .child(div().flex_1())
         .child(this.history(t, m.name, key, c)))
       .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
@@ -402,6 +403,7 @@ export default class Fleet extends View {
     if (s.error && !s.cores) return `CPU: ${s.error}`;
     const parts = [`${s.cpus} CPUs`];
     if (s.load != null) parts.push(`load ${s.load.toFixed(1)}`);
+    if (s.disk) parts.push(diskFree(s.disk));
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
@@ -434,12 +436,13 @@ export default class Fleet extends View {
   // CPU, GPU and memory use, in the order of their bars below.
   readings(t, s) {
     const value = (v) => div().font_semibold().text_color(Math.round(v ?? 0) >= 90 ? t.blocked : t.foreground).child(pct(v));
-    const item = (name, values) => h_flex().flex_none().gap(4).items_center()
+    const item = (name, values) => h_flex().flex_none().gap(3).items_center()
       .child(div().text_size(10.5).text_color(t.dim).child(name)).children(values.map(value));
-    return h_flex().flex_none().gap(10).items_center().text_size(12)
+    return h_flex().flex_none().gap(7).items_center().text_size(12)
       .child(item("CPU", [s?.busy]))
       .when((s?.gpus ?? []).length > 0, (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
-      .when(s?.mem != null, (el) => el.child(item("MEM", [s.mem])));
+      .when(s?.mem != null, (el) => el.child(item("MEM", [s.mem])))
+      .when(s?.disk != null, (el) => el.child(item("DISK", [s.disk.used])));
   }
 
   bar(t, id, value, color, tip) {

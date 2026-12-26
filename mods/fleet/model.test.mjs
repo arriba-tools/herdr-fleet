@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -211,6 +211,14 @@ test("mergeLimits keeps the highest reading of each account's latest window", ()
   const lastWeek = { name: "me2", at: 20, seven: 100, sevenReset: week - 7 * 86400 };
   assert.equal(mergeLimits(lastWeek, busy).seven, 99);
   assert.equal(mergeLimits({ name: "me", at: 1, seven: 50 }, { name: "me", at: 2, seven: 40 }).seven, 40);
+});
+
+test("cpuSample keeps the home folder's disk", () => {
+  const s = cpuSample({ cpu: { busy_percent: 5, cpus: 2 }, disk: { path: ".", total: 1000 * 2 ** 30, available: 36 * 2 ** 30, available_percent: 3.6 } });
+  assert.equal(s.disk.used, 96.4);
+  assert.equal(diskFree(s.disk), "36 GiB free");
+  assert.equal(diskTip(s.disk), "Home folder's disk: 36 GiB free of 1000 GiB, red from 90% used");
+  assert.equal(cpuSample({ cpu: { busy_percent: 5, cpus: 2 } }).disk, undefined);
 });
 
 test("tokens shortens counts", () => {
