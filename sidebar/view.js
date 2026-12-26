@@ -31,18 +31,19 @@ export function markRecent(items, now, sinceOf, within = RECENT_IDLE) {
 }
 
 // items: [{agent, state}], state counting the agent's helpers. at.group keeps a status group's
-// agents together; within it the chosen sort, and ties keep Herdr's order. Hiding idle agents
-// keeps focused and pinned ones.
+// agents together; within it the chosen sort, then for Status the newest change first, and ties
+// keep Herdr's order. Hiding idle agents keeps focused and pinned ones.
 export function arrangeAgents(items, view, at) {
   const kept = view.idle === "hide" ? items.filter((i) => i.state !== "idle" || i.agent.focused || i.agent.pinned) : items;
   const sign = view.dir[view.sort] === "desc" ? -1 : 1;
   const by = {
     listed: (x, y) => at.index(x.agent) - at.index(y.agent),
-    status: (x, y) => (RANK[x.state] ?? 0) - (RANK[y.state] ?? 0) || at.changed(y.agent) - at.changed(x.agent),
+    status: (x, y) => (RANK[x.state] ?? 0) - (RANK[y.state] ?? 0),
     recent: (x, y) => at.changed(x.agent) - at.changed(y.agent),
     name: (x, y) => at.name(x.agent).localeCompare(at.name(y.agent), undefined, { numeric: true, sensitivity: "base" }),
   }[view.sort];
+  const then = view.sort === "status" ? (x, y) => at.changed(y.agent) - at.changed(x.agent) : () => 0;
   return kept.map((item, n) => ({ item, n }))
-    .sort((x, y) => at.group(x.item) - at.group(y.item) || sign * by(x.item, y.item) || x.n - y.n)
+    .sort((x, y) => at.group(x.item) - at.group(y.item) || sign * by(x.item, y.item) || then(x.item, y.item) || x.n - y.n)
     .map(({ item }) => item);
 }

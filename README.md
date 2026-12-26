@@ -70,7 +70,7 @@ At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is
 
 `sidebar.sh` replaces the `main-fleet` sidebar's spaces with every agent grouped by status: Needs you, Working, Done, Recently idle (within 4 hours) and Idle. Each agent shows its space, helpers, status and age.
 
-- **Sort:** Listed, Status, Recent or Name, either way, and whether to show idle agents. `agent.next` follows the order.
+- **Sort:** Listed, Status, Recent or Name, either way, and whether to show idle agents. Status lists each status newest first. `agent.next` follows the order.
 - **Collapse all** folds every agent's helpers, except those that need you.
 - **Right-click** an agent for its space's menu: Rename, worktrees, Color and Close.
 

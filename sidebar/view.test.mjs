@@ -34,6 +34,14 @@ test("arrangeAgents groups by space, then sorts by the chosen key", () => {
   assert.deepEqual(ids(arrangeAgents(items, viewOf({ sort: "name" }), at({}, names))), ["t3", "t2", "t4", "t1"]);
 });
 
+test("arrangeAgents lists each status newest first, in either direction", () => {
+  const items = [item("t1", "s1", "idle"), item("t2", "s1", "idle"), item("t3", "s1", "working"), item("t4", "s1", "working")];
+  const changed = { t1: 1, t2: 5, t3: 2, t4: 7 };
+  const same = { ...at(changed), group: () => 0 };
+  assert.deepEqual(ids(arrangeAgents(items, viewOf({ sort: "status" }), same)), ["t4", "t3", "t2", "t1"]);
+  assert.deepEqual(ids(arrangeAgents(items, viewOf({ sort: "status", dir: { status: "asc" } }), same)), ["t2", "t1", "t4", "t3"]);
+});
+
 test("arrangeAgents hides idle agents but keeps focused and pinned ones", () => {
   const items = [item("t1", "s1", "idle"), item("t2", "s1", "idle", { focused: true }), item("t3", "s1", "idle", { pinned: true }), item("t4", "s1", "done")];
   assert.deepEqual(ids(arrangeAgents(items, viewOf({ idle: "hide" }), at())), ["t2", "t3", "t4"]);
