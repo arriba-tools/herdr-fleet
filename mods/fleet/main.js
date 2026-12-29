@@ -279,14 +279,16 @@ export default class Fleet extends View {
       .when(this.tune, (el) => el.child(this.panel(t, c)))
       .when(Boolean(cap), (el) => el.child(this.spare(t, cap)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
-      .when(Boolean(SPRITES.list?.length), (el) => el.child(this.sprites(t)));
+      .when(Boolean(SPRITES.list?.length), (el) => el.child(this.sprites(t, c)));
   }
 
   // From Fly's list: running (with how long) or cold, not how busy. Chips sit in fixed columns,
   // so each project's sprite 1, 2, ... line up.
-  sprites(t) {
+  sprites(t, c) {
     const now = Date.now();
     const groups = spriteGroups(SPRITES.list);
+    const hide = c.sprites === "hide";
+    const idle = groups.filter((g) => !g.running).length;
     const running = SPRITES.list.filter((s) => s.status === "running").length;
     const rest = SPRITES.list.length - running;
     const chip = (s) => {
@@ -299,9 +301,14 @@ export default class Fleet extends View {
     };
     return v_flex().flex_none().px(this.docked ? 12 : 16).py(8).gap(4).border_t(1).border_color(t.border).text_size(12)
       .child(h_flex().h(18).items_center().justify_between().text_size(11.5).text_color(t.dim)
-        .child(div().font_medium().child("Sprites"))
+        .child(h_flex().gap(8).items_center()
+          .child(div().font_medium().child("Sprites"))
+          .when(idle > 0, (el) => el.child(div().id("sprites-idle").text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
+            .tooltip("Projects with no sprite running")
+            .on_click(() => setShared("fleet.settings", { ...c, sprites: hide ? "show" : "hide" }))
+            .child(hide ? `show ${idle} idle` : "hide idle"))))
         .child(div().child([running ? `${running} running` : null, rest ? `${rest} cold` : null, now - SPRITES.at < 60000 ? "just now" : `${age(SPRITES.at, now)} ago`].filter(Boolean).join(" · "))))
-      .children(groups.map((g) => h_flex().h(18).gap(8).items_center()
+      .children((hide ? groups.filter((g) => g.running) : groups).map((g) => h_flex().h(18).gap(8).items_center()
         .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
         .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))));
   }

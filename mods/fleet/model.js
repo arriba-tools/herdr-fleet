@@ -190,6 +190,7 @@ export const SETTINGS = [
   { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
   { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
+  { key: "sprites", label: "Idle sprites", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "alerts", label: "Alerts", default: "on", choices: [["on", "On"], ["off", "Off"]] },
 ];
 

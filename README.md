@@ -56,11 +56,12 @@ The gear opens settings, shared by every copy:
 | Refresh CPU | every 5, 10 or 30 s |
 | Resting agents | fold into the footer, or show |
 | Offline machines | show or hide |
+| Idle sprites | show or hide projects with no sprite running |
 | Alerts | on or off |
 
 ### Sprites
 
-At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is running, a hollow one cold.
+At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is running, a hollow one cold. **hide idle** beside the heading hides projects with no sprite running, and **show 5 idle** brings them back.
 
 ### Always visible
 

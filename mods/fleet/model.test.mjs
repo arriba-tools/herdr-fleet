@@ -148,9 +148,9 @@ test("alerts raise a dropped machine and a long-blocked agent once, and seeding 
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", alerts: "on", dir });
-  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", alerts: "off", dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, resting: "fold", offline: "hide", alerts: "off", dir: { ...dir, cpu: "asc" } });
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", sprites: "show", alerts: "on", dir });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", sprites: "hide", alerts: "off", dir: { cpu: "asc", name: "up" } }),
+    { sort: "cpu", every: 10, resting: "fold", offline: "hide", sprites: "hide", alerts: "off", dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {
