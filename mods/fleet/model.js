@@ -191,6 +191,7 @@ export const SETTINGS = [
   { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "sprites", label: "Idle sprites", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
+  { key: "ec2", label: "Stopped EC2", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "alerts", label: "Alerts", default: "on", choices: [["on", "On"], ["off", "Off"]] },
 ];
 
@@ -203,6 +204,7 @@ export function settings(saved) {
     if (s.key === "dir") continue;
     out[s.key] = s.choices.some(([v]) => v === saved?.[s.key]) ? saved[s.key] : s.default;
   }
+  out.awsOff = Array.isArray(saved?.awsOff) ? saved.awsOff.filter((n) => typeof n === "string") : [];
   out.dir = {};
   for (const [k, d] of Object.entries(DIRECTIONS)) out.dir[k] = ["asc", "desc"].includes(saved?.dir?.[k]) ? saved.dir[k] : d;
   return out;
@@ -362,6 +364,33 @@ export function spriteGroups(list) {
     sprites: sprites.sort((a, b) => byName(a.name, b.name)),
     running: sprites.filter((s) => s.status === "running").length,
   })).sort((a, b) => (b.running > 0) - (a.running > 0) || byName(a.project, b.project));
+}
+
+// One profile's EC2 instances, in the shape ec2.js queries; null when it is not that. A stopped
+// one's `since` is when it stopped, which AWS gives only inside the reason text.
+export function parseInstances(stdout, profile) {
+  let j;
+  try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
+  if (!Array.isArray(j)) return null;
+  return j.filter((i) => i?.id).map((i) => {
+    const stopped = i.reason?.match(/\((\S+) (\S+) GMT\)/);
+    const since = Date.parse(i.state !== "stopped" ? i.since : stopped ? `${stopped[1]}T${stopped[2]}Z` : "");
+    return { id: i.id, name: i.name || i.id, type: i.type, state: i.state, zone: i.zone, spot: i.life === "spot", profile, since: since || null };
+  });
+}
+
+// Every profile's instances once each, stopped ones last; two profiles can share an account.
+export function instanceRows(profiles) {
+  const byId = new Map(profiles.flatMap((p) => p.list).map((i) => [i.id, i]));
+  return [...byId.values()].sort((a, b) => (a.state === "stopped") - (b.state === "stopped") || a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+// What the AWS CLI said went wrong, and the command that signs in again when that is the fix.
+export function awsError(text, profile) {
+  const login = String(text ?? "").match(/aws (?:sso )?login/)?.[0];
+  if (login) return { error: "signed out", fix: `${login} --profile ${profile}` };
+  const line = String(text ?? "").split("\n").map((s) => s.trim()).find(Boolean) ?? "aws failed";
+  return { error: line.match(/An error occurred \((\w+)\)/)?.[1] ?? line.replace(/^aws: \[ERROR\]: /, ""), fix: null };
 }
 
 const REASONS = {

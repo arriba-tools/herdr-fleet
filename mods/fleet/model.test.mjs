@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseInstances, instanceRows, awsError, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -148,9 +148,9 @@ test("alerts raise a dropped machine and a long-blocked agent once, and seeding 
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", sprites: "show", alerts: "on", dir });
-  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", sprites: "hide", alerts: "off", dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, resting: "fold", offline: "hide", sprites: "hide", alerts: "off", dir: { ...dir, cpu: "asc" } });
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", sprites: "show", ec2: "show", alerts: "on", awsOff: [], dir });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", sprites: "hide", ec2: "hide", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
+    { sort: "cpu", every: 10, resting: "fold", offline: "hide", sprites: "hide", ec2: "hide", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {
@@ -245,6 +245,32 @@ test("spriteGroups groups sprites by project, running projects first", () => {
     ["voy", 1, ["voy-sprite2", "voy-sprite10"]], ["alpha", 0, ["alpha-sprite1"]], ["zlib", 0, ["zlib-sprite1", "zlib-sprite2"]],
   ]);
   assert.equal(parseSprites("Error: not logged in"), null);
+});
+
+test("parseInstances dates a stopped instance from its reason and names an untagged one by id", () => {
+  const list = parseInstances(JSON.stringify([
+    { id: "i-1", type: "c7i.4xlarge", state: "running", since: "2026-12-28T10:00:00+00:00", reason: "", zone: "us-east-1a", life: "spot", name: "bench" },
+    { id: "i-2", type: "t3.micro", state: "stopped", since: "2026-11-01T10:00:00+00:00", reason: "User initiated (2026-12-20 08:30:00 GMT)", zone: "us-east-1b", life: null, name: null },
+    { id: "i-3", type: "t3.micro", state: "stopped", since: "2026-11-01T10:00:00+00:00", reason: "", zone: "us-east-1b", life: null, name: "old" },
+  ]), "work");
+  assert.deepEqual(list.map((i) => [i.name, i.state, i.spot, i.since]), [
+    ["bench", "running", true, Date.UTC(2026, 11, 28, 10)], ["i-2", "stopped", false, Date.UTC(2026, 11, 20, 8, 30)], ["old", "stopped", false, null],
+  ]);
+  assert.deepEqual(parseInstances("[]", "work"), []);
+  assert.equal(parseInstances("aws: [ERROR]: no", "work"), null);
+});
+
+test("instanceRows lists each instance once, stopped ones last", () => {
+  const i = (id, name, state) => ({ id, name, state });
+  const rows = instanceRows([{ list: [i("i-1", "b10", "running"), i("i-2", "a", "stopped")] }, { list: [i("i-1", "b10", "running"), i("i-3", "b2", "pending")] }]);
+  assert.deepEqual(rows.map((r) => r.name), ["b2", "b10", "a"]);
+});
+
+test("awsError gives the login command when signed out, otherwise the short reason", () => {
+  assert.deepEqual(awsError("\naws: [ERROR]: Your session has expired. Please reauthenticate using 'aws login'.\n", "work"), { error: "signed out", fix: "aws login --profile work" });
+  assert.deepEqual(awsError("Error loading SSO Token: run aws sso login", "work"), { error: "signed out", fix: "aws sso login --profile work" });
+  assert.deepEqual(awsError("\naws: [ERROR]: An error occurred (UnauthorizedOperation) when calling the DescribeInstances operation: no", "work"), { error: "UnauthorizedOperation", fix: null });
+  assert.deepEqual(awsError("aws: [ERROR]: You must specify a region.", "work"), { error: "You must specify a region.", fix: null });
 });
 
 test("parseNotifications reads gh's list, newest first, with each page's link", () => {

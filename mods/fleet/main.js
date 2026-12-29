@@ -1,10 +1,11 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, gpuTip, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, instanceRows, gpuTip, diskFree, diskTip } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites } from "./sprites.js";
+import { EC2, profile, readInstances } from "./ec2.js";
 import { GITHUB, readGithub, markRead } from "./github.js";
 
 const MACHINES_EVERY = 30000;
@@ -12,11 +13,13 @@ const CARD_W = 340;
 const PANE_W = 400;
 const METER_H = 24;
 const JOBS_SHOWN = 5;
+const EC2_ROWS_H = 172;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const stop = (_e, cx) => cx.stop_propagation();
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 const fade = (c) => String(c).slice(0, 7) + "8c";
+const since = (at, now) => (now - at < 60000 ? "just now" : `${age(at, now)} ago`);
 const conf = () => settings(shared("fleet.settings"));
 const ALERT = { at: 0, badge: null, seen: new Set(), seeded: false }; // one per build, shared by its copies
 
@@ -35,14 +38,17 @@ export default class Fleet extends View {
     this.handle = cx.focus_handle();
     if (!this.docked) this.handle.focus();
     if (checking()) return;
+    const clouds = (cx) => {
+      for (const read of [readSprites, () => readInstances(conf().awsOff)]) cx.spawn(async (cx) => { if (await read()) cx.notify(); });
+    };
     cx.spawn(async (cx) => {
       try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
       await this.machines();
       cx.notify();
       this.cpu(cx);
-      if (await readSprites()) cx.notify();
+      clouds(cx);
     });
-    cx.timer.every(60000, (cx) => cx.spawn(async (cx) => { if (await readSprites()) cx.notify(); }));
+    cx.timer.every(60000, clouds);
     if (this.mode === "pane") cx.timer.after(250, () => this.settle());
     cx.timer.every(1000, (cx) => {
       if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
@@ -279,7 +285,27 @@ export default class Fleet extends View {
       .when(this.tune, (el) => el.child(this.panel(t, c)))
       .when(Boolean(cap), (el) => el.child(this.spare(t, cap)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
-      .when(Boolean(SPRITES.list?.length), (el) => el.child(this.sprites(t, c)));
+      .when(Boolean(SPRITES.list?.length), (el) => el.child(this.sprites(t, c)))
+      .when(Boolean(EC2.names?.length), (el) => el.child(this.instances(t, c)));
+  }
+
+  // A section under the cards: its title, picks and toggle, a summary at the right, then its rows.
+  strip(t, c, { title, key, picks = [], toggle, tip, summary, rows }) {
+    return v_flex().flex_none().px(this.docked ? 12 : 16).py(8).gap(4).border_t(1).border_color(t.border).text_size(12)
+      .child(h_flex().flex_none().min_h(18).gap(8).items_start().justify_between().text_size(11.5).line_height("18px").text_color(t.dim)
+        .child(h_flex().flex_1().min_w(0).flex_wrap().gap_x(2).items_center()
+          .child(div().mr(6).font_medium().child(title))
+          .children(picks)
+          .when(Boolean(toggle), (el) => el.child(div().id(`${key}-toggle`).ml(picks.length ? 6 : 0).text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
+            .tooltip(tip)
+            .on_click(() => setShared("fleet.settings", { ...c, [key]: c[key] === "hide" ? "show" : "hide" }))
+            .child(toggle))))
+        .child(div().flex_none().child(summary.filter(Boolean).join(" · "))))
+      .children(rows);
+  }
+
+  dot(t, color) {
+    return div().size(9).flex_none().rounded(5).when(Boolean(color), (el) => el.bg(color)).when(!color, (el) => el.border_1().border_color(t.dim));
   }
 
   // From Fly's list: running (with how long) or cold, not how busy. Chips sit in fixed columns,
@@ -287,30 +313,75 @@ export default class Fleet extends View {
   sprites(t, c) {
     const now = Date.now();
     const groups = spriteGroups(SPRITES.list);
-    const hide = c.sprites === "hide";
-    const idle = groups.filter((g) => !g.running).length;
     const running = SPRITES.list.filter((s) => s.status === "running").length;
     const rest = SPRITES.list.length - running;
     const chip = (s) => {
       const on = s.status === "running";
       return h_flex().id(`sprite-${s.name}`).w(58).flex_none().gap(4).items_center()
         .tooltip([s.name, on && s.last ? `running since ${clock(s.last, now)}` : s.status].join(" · "))
-        .child(div().size(9).flex_none().rounded(5).when(on, (el) => el.bg(t.done)).when(!on, (el) => el.border_1().border_color(t.dim)))
+        .child(this.dot(t, on ? t.done : null))
         .child(div().flex_none().text_color(on ? t.foreground : t.dim).child(s.name.match(/-sprite(\d+)$/)?.[1] ?? s.name))
         .when(on && Boolean(s.last), (el) => el.child(div().text_size(11).text_color(t.dim).child(age(s.last, now))));
     };
-    return v_flex().flex_none().px(this.docked ? 12 : 16).py(8).gap(4).border_t(1).border_color(t.border).text_size(12)
-      .child(h_flex().h(18).items_center().justify_between().text_size(11.5).text_color(t.dim)
-        .child(h_flex().gap(8).items_center()
-          .child(div().font_medium().child("Sprites"))
-          .when(idle > 0, (el) => el.child(div().id("sprites-idle").text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
-            .tooltip("Projects with no sprite running")
-            .on_click(() => setShared("fleet.settings", { ...c, sprites: hide ? "show" : "hide" }))
-            .child(hide ? `show ${idle} idle` : "hide idle"))))
-        .child(div().child([running ? `${running} running` : null, rest ? `${rest} cold` : null, now - SPRITES.at < 60000 ? "just now" : `${age(SPRITES.at, now)} ago`].filter(Boolean).join(" · "))))
-      .children((hide ? groups.filter((g) => g.running) : groups).map((g) => h_flex().h(18).gap(8).items_center()
+    const idle = groups.filter((g) => !g.running).length;
+    return this.strip(t, c, {
+      title: "Sprites", key: "sprites", toggle: idle && (c.sprites === "hide" ? `show ${idle} idle` : "hide idle"), tip: "Projects with no sprite running",
+      summary: [running ? `${running} running` : null, rest ? `${rest} cold` : null, since(SPRITES.at, now)],
+      rows: groups.filter((g) => g.running || c.sprites !== "hide").map((g) => h_flex().h(18).gap(8).items_center()
         .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
-        .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))));
+        .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))),
+    });
+  }
+
+  instances(t, c) {
+    const now = Date.now();
+    const picked = EC2.names.filter((n) => !c.awsOff.includes(n)).map(profile);
+    const all = instanceRows(picked);
+    const read = picked.filter((p) => p.at && !p.error);
+    const again = (off, cx) => cx.spawn(async (cx) => { if (await readInstances(off, true)) cx.notify(); });
+    const pick = (name) => {
+      const on = !c.awsOff.includes(name);
+      const off = on ? [...c.awsOff, name] : c.awsOff.filter((n) => n !== name);
+      return div().id(`ec2-pick-${name}`).px(7).h(18).flex().items_center().rounded(4).text_size(11).cursor_pointer()
+        .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).hover((s) => s.text_color(t.foreground))
+        .tooltip(on ? `Showing ${name}. Click to leave it out` : `Click to show ${name}`)
+        .on_click((_e, cx) => { setShared("fleet.settings", { ...c, awsOff: off }); if (!on) again(off, cx); })
+        .child(name);
+    };
+    const count = (state) => all.filter((i) => i.state === state).length;
+    const failed = (p) => {
+      const last = p.at ? `read ${since(p.at, now)}` : null;
+      return div().id(`ec2-profile-${p.name}`).h(18).truncate().text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground))
+        .tooltip(p.fix ? `Run ${p.fix}, then click to read again` : `${p.error}. Click to read again`)
+        .on_click((_e, cx) => again(c.awsOff, cx))
+        .child([`${p.name}: ${p.error}`, last, p.fix].filter(Boolean).join(" · "));
+    };
+    const row = (i) => {
+      const off = i.state === "stopped";
+      const time = age(i.since, now);
+      return h_flex().id(`ec2-${i.id}`).h(18).flex_none().gap(8).items_center()
+        .tooltip([i.id, i.zone, i.profile, i.state, i.since && `${off ? "stopped" : "launched"} ${since(i.since, now)}`].filter(Boolean).join(" · "))
+        .child(this.dot(t, off ? null : i.state === "running" ? t.done : t.working))
+        .child(div().flex_1().min_w(0).max_w(320).truncate().text_color(off ? t.muted : t.foreground).child(i.name))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(i.spot ? `${i.type} spot` : i.type))
+        .child(div().min_w(30).flex_none().text_right().text_size(11).text_color(t.dim).child(off || i.state === "running" ? time : i.state));
+    };
+    const shown = all.filter((i) => i.state !== "stopped" || c.ec2 !== "hide");
+    const stopped = count("stopped");
+    return this.strip(t, c, {
+      title: "EC2", key: "ec2", picks: EC2.names.length > 1 ? EC2.names.map(pick) : [],
+      toggle: stopped && `${c.ec2 === "hide" ? "show" : "hide"} ${stopped} stopped`, tip: "Stopped instances, whose disks still cost money",
+      summary: [
+        all.length ? `${count("running") || "none"} running` : null,
+        read.length && !all.length ? (read.length < picked.length ? `none in ${read.map((p) => p.name).join(", ")}` : "no instances") : null,
+        !picked.length ? "no profile picked" : picked.some((p) => !p.at && !p.error) ? "reading…" : null,
+        read.length ? since(Math.min(...read.map((p) => p.at)), now) : null,
+      ],
+      rows: [
+        ...picked.filter((p) => p.error).map(failed),
+        ...(shown.length ? [v_flex().id("ec2-rows").max_h(EC2_ROWS_H).gap(4).overflow_y_scrollbar().children(shown.map(row))] : []),
+      ],
+    });
   }
 
   header(t, cards, n, c) {
