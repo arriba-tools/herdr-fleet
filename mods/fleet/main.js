@@ -16,7 +16,10 @@ const JOBS_SHOWN = 5;
 const EC2_ROWS_H = 172;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+const EC2_CONSOLE = "https://console.aws.amazon.com/ec2/home#Instances:";
+
 const stop = (_e, cx) => cx.stop_propagation();
+const open = (url) => exec("open", [url]).catch(() => {});
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 const fade = (c) => String(c).slice(0, 7) + "8c";
 const since = (at, now) => (now - at < 60000 ? "just now" : `${age(at, now)} ago`);
@@ -84,7 +87,6 @@ export default class Fleet extends View {
     const tape = [...list.slice(start), ...list.slice(0, start)];
     const loud = new Set(["review requested", "mentioned", "team mentioned", "assigned", "approval requested", "security alert"]);
     const icon = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion" };
-    const open = (url) => exec("open", [url]).catch(() => {});
     const done = (x, cx) => {
       if (this.hot === x.id) this.hot = null;
       cx.notify();
@@ -298,11 +300,12 @@ export default class Fleet extends View {
   }
 
   // A section under the cards: its title, picks and toggle, a summary at the right, then its rows.
-  strip(t, c, { title, key, picks = [], toggle, tip, summary, rows }) {
+  strip(t, c, { title, key, site, url, picks = [], toggle, tip, summary, rows }) {
     return v_flex().flex_none().px(this.docked ? 12 : 16).py(8).gap(4).border_t(1).border_color(t.border).text_size(12)
       .child(h_flex().flex_none().min_h(18).gap(8).items_start().justify_between().text_size(11.5).line_height("18px").text_color(t.dim)
         .child(h_flex().flex_1().min_w(0).flex_wrap().gap_x(2).items_center()
-          .child(div().mr(6).font_medium().child(title))
+          .child(div().id(`${key}-open`).mr(6).font_medium().cursor_pointer().hover((s) => s.text_color(t.foreground))
+            .tooltip(`Open ${site}`).on_click(() => open(url)).child(title))
           .children(picks)
           .when(Boolean(toggle), (el) => el.child(div().id(`${key}-toggle`).ml(picks.length ? 6 : 0).text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
             .tooltip(tip)
@@ -333,7 +336,8 @@ export default class Fleet extends View {
     };
     const idle = groups.filter((g) => !g.running).length;
     return this.strip(t, c, {
-      title: "Sprites", key: "sprites", toggle: idle && (c.sprites === "hide" ? `show ${idle} idle` : "hide idle"), tip: "Projects with no sprite running",
+      title: "Sprites", key: "sprites", site: "Fly.io", url: `https://fly.io/dashboard/${SPRITES.org ?? ""}`,
+      toggle: idle && (c.sprites === "hide" ? `show ${idle} idle` : "hide idle"), tip: "Projects with no sprite running",
       summary: [running ? `${running} running` : null, rest ? `${rest} cold` : null, since(SPRITES.at, now)],
       rows: [
         ...groups.filter((g) => g.running || c.sprites !== "hide").map((g) => h_flex().h(18).gap(8).items_center()
@@ -400,7 +404,7 @@ export default class Fleet extends View {
     const shown = all.filter((i) => i.state !== "stopped" || c.ec2 !== "hide");
     const stopped = count("stopped");
     return this.strip(t, c, {
-      title: "EC2", key: "ec2", picks: EC2.names.length > 1 ? EC2.names.map(pick) : [],
+      title: "EC2", key: "ec2", site: "AWS EC2", url: EC2_CONSOLE, picks: EC2.names.length > 1 ? EC2.names.map(pick) : [],
       toggle: stopped && `${c.ec2 === "hide" ? "show" : "hide"} ${stopped} stopped`, tip: "Stopped instances, whose disks still cost money",
       summary: [
         all.length ? `${count("running") || "none"} running` : null,

@@ -66,6 +66,8 @@ At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is
 
 Below them, the month's Sprites CPU, RAM and storage, each beside what your Fly plan includes, then any pay-as-you-go credit you bought, with a bar that turns amber at 70% and red at 90%. Point at one for what it cost beyond the plan and when the month resets. Fly's figures run up to a few hours behind.
 
+Click **Sprites** to open your Fly.io dashboard, or **EC2** below it to open the AWS console.
+
 ### EC2
 
 Below the sprites, the EC2 instances of every AWS CLI profile, each in its profile's configured region: name, type and time since launch, or since it stopped. A filled dot is running, an amber one starting or stopping, a hollow one stopped. **hide 3 stopped** beside the heading hides the stopped ones.
