@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseInstances, instanceRows, awsError, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, awsError, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -245,6 +245,31 @@ test("spriteGroups groups sprites by project, running projects first", () => {
     ["voy", 1, ["voy-sprite2", "voy-sprite10"]], ["alpha", 0, ["alpha-sprite1"]], ["zlib", 0, ["zlib-sprite1", "zlib-sprite2"]],
   ]);
   assert.equal(parseSprites("Error: not logged in"), null);
+});
+
+test("parseBilling sets each resource's use beside what the plan's credits buy", () => {
+  const product = (name, unit_price_cents, usage_cents) => ({ product: name, unit_price_cents, usage_cents });
+  const credit = (name, granted_cents, remaining_cents = 0, kind = "other") => ({ kind, name, granted_cents, remaining_cents });
+  const bill = {
+    period: { end: "2027-01-01T00:00:00Z", usage_cents: 3000 },
+    credits: [credit("Purchased credit", 1000, 400, "purchased"), credit("Sprites: CPU Credit", 200), credit("Sprites: CPU Credit", 100), credit("Sprites: Storage Allowance", 40), credit("Sprites: Storage Credit", 60)],
+  };
+  const usage = { usage_cents: 1000, usage: [
+    { service: "sprites", products: [product("Sprites: CPU", 4, 600), product("Sprites: Hot Storage", 50, 25), product("Sprites Storage Writes (per 1,000 requests)", 0.5, 9)] },
+    { service: "sprites", products: [product("Sprites CPU (CPU-hours)", 4, 8)] },
+    { service: "apps", products: [product("Shared CPU", 1, 358)] },
+  ] };
+  const read = parseBilling(JSON.stringify(bill), JSON.stringify(usage));
+  assert.deepEqual(read.parts, [
+    { name: "CPU", unit: "h", used: 152, included: 75, over: 308 },
+    { name: "RAM", unit: "GB-h", used: 0, included: 0, over: 0 },
+    { name: "Storage", unit: "GB-mo", used: 0.5, included: 2, over: 0 },
+  ]);
+  assert.deepEqual([read.fee, read.prepaid, read.end], [2000, { used: 600, granted: 1000 }, Date.UTC(2027, 0, 1)]);
+  assert.equal(parseBilling(JSON.stringify({ ...bill, credits: [] }), '{"usage":[]}').prepaid, null);
+  assert.equal(parseBilling('{"period":null}', '{"usage":[]}'), null);
+  assert.equal(parseBilling("Error: not logged in", "{}"), null);
+  assert.deepEqual([0, 40, 1250].map(dollars), ["$0", "<$1", "$13"]);
 });
 
 test("parseInstances dates a stopped instance from its reason and names an untagged one by id", () => {

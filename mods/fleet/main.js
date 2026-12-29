@@ -1,10 +1,10 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, instanceRows, gpuTip, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, dollars, instanceRows, gpuTip, diskFree, diskTip } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
-import { SPRITES, readSprites } from "./sprites.js";
+import { SPRITES, readSprites, readBilling } from "./sprites.js";
 import { EC2, profile, readInstances } from "./ec2.js";
 import { GITHUB, readGithub, markRead } from "./github.js";
 
@@ -39,7 +39,11 @@ export default class Fleet extends View {
     if (!this.docked) this.handle.focus();
     if (checking()) return;
     const clouds = (cx) => {
-      for (const read of [readSprites, () => readInstances(conf().awsOff)]) cx.spawn(async (cx) => { if (await read()) cx.notify(); });
+      cx.spawn(async (cx) => {
+        if (await readSprites()) cx.notify();
+        if (await readBilling()) cx.notify();
+      });
+      cx.spawn(async (cx) => { if (await readInstances(conf().awsOff)) cx.notify(); });
     };
     cx.spawn(async (cx) => {
       try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
@@ -168,20 +172,24 @@ export default class Fleet extends View {
         .child(div().text_color(t.dim).child("7 days")).child(div().child(tokens(s.weekTotal))));
   }
 
+  gauge(t, v) {
+    const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
+    return div().h(4).rounded(2).bg(t.raised).child(div().h_full().rounded(2).bg(color).w(`${v ?? 0}%`));
+  }
+
   // The 7d and 5h windows side by side, each with its reset; a reading whose reset has passed shows
   // a dash. 7d comes first so its labels line up; without a 5h window it takes the row.
   account(t, a, now) {
     const cell = ([label, pct, reset]) => {
       const gone = reset != null && reset * 1000 < now;
       const v = pct == null || gone ? null : Math.min(100, pct);
-      const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
       return v_flex().id(`acct-${a.name}-${label}`).flex_1().min_w(0).gap(3)
         .tooltip(reset && !gone ? `${label} window resets ${clock(reset * 1000, now)}` : `${label} window: no current reading`)
         .child(h_flex().h(15).line_height("15px").gap(5).items_center().text_size(11)
           .child(div().flex_none().text_size(10.5).text_color(t.dim).child(label))
           .child(div().flex_none().text_color(v == null ? t.dim : t.foreground).child(v == null ? "–" : `${Math.round(v)}%`))
           .child(div().flex_1().min_w(0).truncate().text_right().text_color(t.dim).child(reset && !gone ? until(reset - now / 1000) : "")))
-        .child(div().h(4).rounded(2).bg(t.raised).child(div().h_full().rounded(2).bg(color).w(`${v ?? 0}%`)));
+        .child(this.gauge(t, v));
     };
     const tip = [
       a.extra != null ? `extra usage ${Math.round(a.extra)}%` : null,
@@ -327,10 +335,33 @@ export default class Fleet extends View {
     return this.strip(t, c, {
       title: "Sprites", key: "sprites", toggle: idle && (c.sprites === "hide" ? `show ${idle} idle` : "hide idle"), tip: "Projects with no sprite running",
       summary: [running ? `${running} running` : null, rest ? `${rest} cold` : null, since(SPRITES.at, now)],
-      rows: groups.filter((g) => g.running || c.sprites !== "hide").map((g) => h_flex().h(18).gap(8).items_center()
-        .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
-        .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))),
+      rows: [
+        ...groups.filter((g) => g.running || c.sprites !== "hide").map((g) => h_flex().h(18).gap(8).items_center()
+          .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
+          .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))),
+        ...(SPRITES.bill ? this.bill(t, SPRITES.bill, now) : []),
+      ],
     });
+  }
+
+  // This month's use beside what the plan includes, two to a row unless the view is wide.
+  bill(t, b, now) {
+    const count = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
+    const ends = `resets in ${until((b.end - now) / 1000)}`;
+    const plan = b.fee >= 100 ? `your ${dollars(b.fee)} plan` : "your plan";
+    const cell = (name, text, used, total, tip) => v_flex().id(`bill-${name}`).flex_1().min_w(0).gap(3).tooltip(tip)
+      .child(h_flex().h(15).line_height("15px").gap(5).items_center().text_size(11)
+        .child(div().flex_none().text_size(10.5).text_color(t.dim).child(name))
+        .child(div().flex_1().min_w(0).truncate().text_right().child(text)))
+      .child(this.gauge(t, total ? Math.min(100, (used / total) * 100) : used ? 100 : 0));
+    const cells = b.parts.map((p) => cell(p.name, `${count(p.used)} / ${count(p.included)} ${p.unit}`, p.used, p.included,
+      [`${count(p.used)} of the ${count(p.included)} ${p.unit} in ${plan}`, p.over && `${dollars(p.over)} beyond it`, ends].filter(Boolean).join(" · ")));
+    if (b.prepaid) {
+      const { used, granted } = b.prepaid;
+      cells.push(cell("Pay as you go", `${dollars(used)} / ${dollars(granted)}`, used, granted, `Fly credit you bought: ${dollars(granted - used)} of ${dollars(granted)} left`));
+    }
+    const per = this.width >= 600 ? cells.length : 2;
+    return cells.filter((_, i) => i % per === 0).map((_, i) => h_flex().flex_none().pt(2).gap(14).items_start().children(cells.slice(i * per, (i + 1) * per)));
   }
 
   instances(t, c) {

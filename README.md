@@ -64,6 +64,8 @@ The gear opens settings, shared by every copy:
 
 At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is running, a hollow one cold. **hide idle** beside the heading hides projects with no sprite running, and **show 5 idle** brings them back.
 
+Below them, the month's Sprites CPU, RAM and storage, each beside what your Fly plan includes, then any pay-as-you-go credit you bought, with a bar that turns amber at 70% and red at 90%. Point at one for what it cost beyond the plan and when the month resets. Fly's figures run up to a few hours behind.
+
 ### EC2
 
 Below the sprites, the EC2 instances of every AWS CLI profile, each in its profile's configured region: name, type and time since launch, or since it stopped. A filled dot is running, an amber one starting or stopping, a hollow one stopped. **hide 3 stopped** beside the heading hides the stopped ones.
@@ -102,6 +104,7 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
 | `gh api notifications` | every minute |
 | `fly sprites list --json` | every 15 min |
+| `fly billing` and `fly billing usage` | every hour |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | a Python script counting tokens on each machine | every 5 min |
 

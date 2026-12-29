@@ -366,6 +366,32 @@ export function spriteGroups(list) {
   })).sort((a, b) => (b.running > 0) - (a.running > 0) || byName(a.project, b.project));
 }
 
+// The month so far, from `fly billing` and `fly billing usage`: each Sprites resource used beside
+// what the plan's credits buy at Fly's rate, the cents it ran over, and the credit bought on top.
+export function parseBilling(billing, usage) {
+  let b, u;
+  try { b = JSON.parse(billing); u = JSON.parse(usage); } catch { return null; }
+  if (!b?.period || !Array.isArray(u?.usage)) return null;
+  const sum = (list, key) => list.reduce((n, x) => n + (x[key] ?? 0), 0);
+  const products = u.usage.filter((s) => s.service === "sprites").flatMap((s) => s.products ?? []);
+  const credits = b.credits ?? [];
+  const parts = [["CPU", "h", /\bCPU\b/], ["RAM", "GB-h", /\bRAM\b/], ["Storage", "GB-mo", /Hot Storage|Cold Storage/]].map(([name, unit, match]) => {
+    const mine = products.filter((p) => match.test(p.product));
+    const cents = sum(mine, "usage_cents");
+    const granted = sum(credits.filter((c) => c.name.startsWith(`Sprites: ${name}`)), "granted_cents");
+    const rate = mine[0]?.unit_price_cents;
+    return { name, unit, used: rate ? cents / rate : 0, included: rate ? granted / rate : 0, over: Math.max(0, cents - granted) };
+  });
+  const bought = credits.filter((c) => c.kind === "purchased");
+  const granted = sum(bought, "granted_cents");
+  return {
+    parts, fee: b.period.usage_cents - u.usage_cents, end: Date.parse(b.period.end),
+    prepaid: granted ? { used: granted - sum(bought, "remaining_cents"), granted } : null,
+  };
+}
+
+export const dollars = (cents) => (cents > 0 && cents < 100 ? "<$1" : `$${Math.round(cents / 100)}`);
+
 // One profile's EC2 instances, in the shape ec2.js queries; null when it is not that. A stopped
 // one's `since` is when it stopped, which AWS gives only inside the reason text.
 export function parseInstances(stdout, profile) {
