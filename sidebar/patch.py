@@ -6,7 +6,7 @@ EDITS = {
     "agents.js": [
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
-         'import { allTerminals, spaceMenu } from "./status.js";\n'),
+         'import { allTerminals, dimIdle, spaceMenu } from "./status.js";\n'),
         ("    const all = terminals();\n",
          "    const all = allTerminals();\n"),
         ('      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .when(Boolean(pic)',
@@ -26,6 +26,12 @@ EDITS = {
          "          ...(folded ? (under ? under.needing(kids) : []) : kids).map(k => this.subRow(t, a.address, k, shown, listed, byPriority))];\n"),
         ('const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };\n',
          'const sections = { blocked: "Needs you", done: "Done", working: "Working", recent: "Recently idle", idle: "Idle" };\n'),
+        ("div().id(`agent-icon-${a.address}`).flex_none().child(pic)\n",
+         "div().id(`agent-icon-${a.address}`).flex_none().opacity(dimIdle(a.status, a.focused)).child(pic)\n"),
+        ("div().mr(8).child(pic)",
+         "div().mr(8).opacity(dimIdle(status, k.address === shown)).child(pic)"),
+        ("h_flex().flex_1().min_w(0).justify_end().child(appIcon(",
+         "h_flex().flex_1().min_w(0).justify_end().opacity(dimIdle(a.status, a.focused)).child(appIcon("),
         ("    const duration = age(now - this.changed[a.address].at);\n",
          "    const duration = age(now - (a.since ?? this.changed[a.address].at));\n"),
     ],

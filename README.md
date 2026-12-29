@@ -86,7 +86,7 @@ A profile that can't be read says why, with the `aws login` command when it is s
 
 ## Agents by status
 
-`sidebar.sh` replaces the `main-fleet` sidebar's spaces with every agent grouped by status: Needs you, Working, Done, Recently idle (within 4 hours) and Idle. Each agent shows its space, helpers, status and age.
+`sidebar.sh` replaces the `main-fleet` sidebar's spaces with every agent grouped by status: Needs you, Working, Done, Recently idle (within 4 hours) and Idle. Each agent shows its space, helpers, status and age, and an idle one's icon is dimmed.
 
 - **Sort:** Listed, Status, Recent or Name, either way, and whether to show idle agents. Status lists each status newest first. `agent.next` follows the order.
 - **Collapse all** folds every agent's helpers, except those that need you.

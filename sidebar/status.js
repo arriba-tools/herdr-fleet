@@ -62,6 +62,8 @@ export function statusList(list, t, v) {
   return list.rows(t, false, { folded: v.helpers === "fold", needing, arrange });
 }
 
+export const dimIdle = (status, selected) => (status === "idle" && !selected ? 0.4 : 1);
+
 export const spaceMenu = (id) => openOverlay({ mod: MOD, kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
 
 export function agentsTitle(t) {
