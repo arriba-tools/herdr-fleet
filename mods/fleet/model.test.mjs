@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, awsError, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -148,9 +148,9 @@ test("alerts raise a dropped machine and a long-blocked agent once, and seeding 
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", sprites: "show", usage: "hide", ec2: "show", alerts: "on", awsOff: [], dir });
-  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", sprites: "hide", usage: "show", ec2: "hide", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, resting: "fold", offline: "hide", sprites: "hide", usage: "show", ec2: "hide", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", sprites: "show", usage: "hide", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", sprites: "hide", usage: "show", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
+    { sort: "cpu", every: 10, resting: "fold", offline: "hide", sprites: "hide", usage: "show", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {
@@ -289,6 +289,37 @@ test("instanceRows lists each instance once, stopped ones last", () => {
   const i = (id, name, state) => ({ id, name, state });
   const rows = instanceRows([{ list: [i("i-1", "b10", "running"), i("i-2", "a", "stopped")] }, { list: [i("i-1", "b10", "running"), i("i-3", "b2", "pending")] }]);
   assert.deepEqual(rows.map((r) => r.name), ["b2", "b10", "a"]);
+});
+
+test("parseCost splits each month into compute, storage and the rest", () => {
+  const group = (type, usd, quantity) => ({ Keys: ["EC2 - Other", type], Metrics: { UnblendedCost: { Amount: String(usd) }, UsageQuantity: { Amount: String(quantity) } } });
+  const months = parseCost(JSON.stringify({ ResultsByTime: [
+    { TimePeriod: { Start: "2026-11-01" }, Groups: [] },
+    { TimePeriod: { Start: "2026-12-01" }, Groups: [group("BoxUsage:c7i.4xlarge", 1.5, 2), group("USW2-SpotUsage:t3.micro", 0.25, 10), group("EBS:VolumeUsage.gp3", 0.5, 6), group("DataTransfer-Out-Bytes", 0.125, 1)] },
+  ] }));
+  assert.deepEqual(months, [
+    { month: "2026-11", compute: 0, hours: 0, storage: 0, other: 0 },
+    { month: "2026-12", compute: 175, hours: 12, storage: 50, other: 12.5 },
+  ]);
+  assert.equal(parseCost("aws: [ERROR]: no"), null);
+});
+
+test("costTotals counts an account once, however many profiles use it", () => {
+  const month = (name, compute) => ({ month: name, compute, hours: 1, storage: 10, other: 1 });
+  const saved = {
+    profiles: { a: { account: "1" }, b: { account: "1" }, c: { account: "2" }, d: { account: "3" }, e: { account: "3" } },
+    accounts: {
+      1: { at: 20, read: 5, error: "Throttled", months: [month("2026-11", 100), month("2026-12", 200)] },
+      2: { at: 9, read: 9, error: null, months: [month("2026-12", 50)] },
+      3: { at: 9, error: "AccessDenied" },
+    },
+  };
+  const all = costTotals(saved, ["a", "b", "c", "d", "e", "never-read"]);
+  assert.deepEqual([all.now.month, all.now.total, all.now.hours, all.before.month, all.before.total, all.at], ["2026-12", 272, 2, "2026-11", 111, 5]);
+  assert.deepEqual(all.errors.map((e) => [e.name, e.error]), [["a", "Throttled"], ["d", "AccessDenied"]]);
+  assert.deepEqual([costTotals(saved, ["c"]).now.total, costTotals(saved, ["c"]).before], [61, null]);
+  assert.equal(costTotals(saved, ["d"]).now, null);
+  assert.deepEqual([monthName("2026-12"), price(0), price(1234.5), price(123456)], ["December", "$0.00", "$12.35", "$1,235"]);
 });
 
 test("awsError gives the login command when signed out, otherwise the short reason", () => {

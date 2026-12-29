@@ -1,9 +1,11 @@
-import { exec } from "herdr";
-import { parseInstances, awsError } from "./model.js";
+import { exec, shared, setShared } from "herdr";
+import { parseInstances, parseCost, awsError } from "./model.js";
 
 export const EC2_EVERY = 5 * 60000;
+export const COST_EVERY = 6 * 3600000;
 export const EC2 = { names: null, read: new Map() }; // name → {name, list, at, error, fix}
 let started = 0;
+let costing = false;
 
 const QUERY = "Reservations[].Instances[].{id:InstanceId,type:InstanceType,state:State.Name,since:LaunchTime,reason:StateTransitionReason,zone:Placement.AvailabilityZone,life:InstanceLifecycle,name:Tags[?Key=='Name']|[0].Value}";
 const STATES = "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down";
@@ -30,4 +32,47 @@ export async function readInstances(off, force = false) {
     } catch (e) { failed(String(e?.message ?? e)); }
   }));
   return true;
+}
+
+const COST_FILTER = JSON.stringify({ And: [
+  { Dimensions: { Key: "SERVICE", Values: ["Amazon Elastic Compute Cloud - Compute", "EC2 - Other"] } },
+  { Not: { Dimensions: { Key: "RECORD_TYPE", Values: ["Credit", "Refund"] } } },
+] });
+
+// Saved: each profile's account, and per account its months, when they were read, and the last attempt.
+export const costs = () => shared("fleet.ec2cost") ?? { profiles: {}, accounts: {} };
+
+async function askCost(name) {
+  const now = new Date();
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const period = `Start=${day(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))},End=${day(now.getTime() + 86400000)}`;
+  try {
+    const r = await exec("aws", ["ce", "get-cost-and-usage", "--profile", name, "--region", "us-east-1", "--time-period", period, "--granularity", "MONTHLY",
+      "--metrics", "UnblendedCost", "UsageQuantity", "--group-by", "Type=DIMENSION,Key=SERVICE", "Type=DIMENSION,Key=USAGE_TYPE",
+      "--filter", COST_FILTER, "--output", "json"], { timeout: 60000 });
+    const months = r.code === 0 ? parseCost(r.stdout) : null;
+    return months ? { months, read: Date.now(), error: null } : { error: awsError(r.stderr || r.stdout, name).error };
+  } catch (e) { return { error: awsError(String(e?.message ?? e), name).error }; }
+}
+
+// AWS charges $0.01 a request. Readings are saved, so a restart doesn't buy one again, a failed one
+// waits its turn too, and profiles on the same account share one.
+export async function readCosts(off) {
+  if (costing || !EC2.names) return false;
+  costing = true;
+  let changed = false;
+  try {
+    for (const name of EC2.names.filter((n) => !off.includes(n) && profile(n).at && !profile(n).error)) {
+      if (Date.now() - (costs().profiles[name]?.at ?? 0) < COST_EVERY) continue;
+      const who = await exec("aws", ["sts", "get-caller-identity", "--profile", name, "--query", "Account", "--output", "text"]);
+      const account = who.code === 0 ? who.stdout.trim() : "";
+      if (!account) continue;
+      const { profiles, accounts } = costs();
+      const old = accounts[account];
+      const next = old && Date.now() - old.at < COST_EVERY ? old : { ...old, ...(await askCost(name)), at: Date.now() };
+      setShared("fleet.ec2cost", { profiles: { ...profiles, [name]: { account, at: next.at } }, accounts: { ...accounts, [account]: next } });
+      changed = true;
+    }
+  } catch {} finally { costing = false; }
+  return changed;
 }

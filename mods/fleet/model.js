@@ -193,6 +193,7 @@ export const SETTINGS = [
   { key: "sprites", label: "Idle sprites", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "usage", label: "Sprites usage", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "ec2", label: "Stopped EC2", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
+  { key: "cost", label: "EC2 cost", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "alerts", label: "Alerts", default: "on", choices: [["on", "On"], ["off", "Off"]] },
 ];
 
@@ -411,6 +412,49 @@ export function instanceRows(profiles) {
   const byId = new Map(profiles.flatMap((p) => p.list).map((i) => [i.id, i]));
   return [...byId.values()].sort((a, b) => (a.state === "stopped") - (b.state === "stopped") || a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
+
+// Each month's EC2 cost in cents, oldest first, from Cost Explorer grouped by service and usage type.
+export function parseCost(stdout) {
+  let j;
+  try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
+  if (!Array.isArray(j?.ResultsByTime)) return null;
+  return j.ResultsByTime.map((r) => {
+    const out = { month: r.TimePeriod.Start.slice(0, 7), compute: 0, hours: 0, storage: 0, other: 0 };
+    for (const { Keys: [, type], Metrics: m } of r.Groups ?? []) {
+      const kind = /(Box|Spot|Dedicated|Host)Usage/.test(type) ? "compute" : /EBS:/.test(type) ? "storage" : "other";
+      out[kind] += Number(m.UnblendedCost.Amount) * 100;
+      if (kind === "compute") out.hours += Number(m.UsageQuantity.Amount);
+    }
+    return out;
+  });
+}
+
+// The latest month and the one before, over the accounts behind these profiles, each counted once.
+export function costTotals(saved, names) {
+  const mine = new Map();
+  for (const name of names) {
+    const id = saved.profiles[name]?.account;
+    if (id && !mine.has(id)) mine.set(id, { name, ...saved.accounts[id] });
+  }
+  const accounts = [...mine.values()];
+  const read = accounts.filter((a) => a.months);
+  const errors = accounts.filter((a) => a.error);
+  if (!read.length) return { now: null, errors };
+  const months = read.flatMap((r) => r.months);
+  const add = (month) => {
+    const out = { month, compute: 0, hours: 0, storage: 0, other: 0 };
+    for (const m of months) if (m.month === month) for (const k of ["compute", "hours", "storage", "other"]) out[k] += m[k];
+    return { ...out, total: out.compute + out.storage + out.other };
+  };
+  const [before, now] = [...new Set(months.map((m) => m.month))].sort().slice(-2);
+  return { now: add(now ?? before), before: now ? add(before) : null, at: Math.min(...read.map((r) => r.read)), errors };
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const monthName = (month) => MONTHS[Number(month.slice(5)) - 1];
+
+export const price = (cents) => (cents < 10000 ? `$${(cents / 100).toFixed(2)}` : `$${thousands(cents / 100)}`);
+export const thousands = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
 
 // What the AWS CLI said went wrong, and the command that signs in again when that is the fix.
 export function awsError(text, profile) {

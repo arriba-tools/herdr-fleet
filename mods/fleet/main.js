@@ -1,11 +1,11 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, dollars, instanceRows, gpuTip, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, dollars, price, thousands, instanceRows, costTotals, monthName, gpuTip, diskFree, diskTip } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites, readBilling } from "./sprites.js";
-import { EC2, profile, readInstances } from "./ec2.js";
+import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub, markRead } from "./github.js";
 
 const MACHINES_EVERY = 30000;
@@ -46,7 +46,7 @@ export default class Fleet extends View {
         if (await readSprites()) cx.notify();
         if (await readBilling()) cx.notify();
       });
-      cx.spawn(async (cx) => { if (await readInstances(conf().awsOff)) cx.notify(); });
+      this.readAws(conf().awsOff, false, cx);
     };
     cx.spawn(async (cx) => {
       try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
@@ -309,7 +309,7 @@ export default class Fleet extends View {
           .children(picks)
           .children(toggles.filter(Boolean).map((o, i) => div().id(`${o.key}-toggle`).ml(i || picks.length ? 6 : 0).text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
             .tooltip(o.tip)
-            .on_click(() => setShared("fleet.settings", { ...c, [o.key]: c[o.key] === "hide" ? "show" : "hide" }))
+            .on_click((_e, cx) => { setShared("fleet.settings", { ...c, [o.key]: c[o.key] === "hide" ? "show" : "hide" }); o.then?.(cx); })
             .child(o.text))))
         .child(div().flex_none().child(summary.filter(Boolean).join(" · "))))
       .children(rows);
@@ -351,24 +351,56 @@ export default class Fleet extends View {
     });
   }
 
-  // This month's use beside what the plan includes, two to a row unless the view is wide.
-  bill(t, b, now) {
-    const count = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
-    const ends = `resets in ${until((b.end - now) / 1000)}`;
-    const plan = b.fee >= 100 ? `your ${dollars(b.fee)} plan` : "your plan";
-    const cell = (name, text, used, total, tip) => v_flex().id(`bill-${name}`).flex_1().min_w(0).gap(3).tooltip(tip)
+  // A name with its figure at the right, and a bar below when it has a limit.
+  figure(t, id, name, text, tip, share) {
+    return v_flex().id(id).flex_1().min_w(0).gap(3).tooltip(tip)
       .child(h_flex().h(15).line_height("15px").gap(5).items_center().text_size(11)
         .child(div().flex_none().text_size(10.5).text_color(t.dim).child(name))
         .child(div().flex_1().min_w(0).truncate().text_right().child(text)))
-      .child(this.gauge(t, total ? Math.min(100, (used / total) * 100) : used ? 100 : 0));
-    const cells = b.parts.map((p) => cell(p.name, `${count(p.used)} / ${count(p.included)} ${p.unit}`, p.used, p.included,
-      [`${count(p.used)} of the ${count(p.included)} ${p.unit} in ${plan}`, p.over && `${dollars(p.over)} beyond it`, ends].filter(Boolean).join(" · ")));
+      .when(share != null, (el) => el.child(this.gauge(t, Math.min(100, share * 100))));
+  }
+
+  // Two to a row unless the view is wide.
+  pairs(cells) {
+    const per = this.width >= 600 ? cells.length : 2;
+    return cells.filter((_, i) => i % per === 0).map((_, i) => h_flex().flex_none().pt(2).gap(14).items_start().children(cells.slice(i * per, (i + 1) * per)));
+  }
+
+  // This month's use beside what the plan includes.
+  bill(t, b, now) {
+    const ends = `resets in ${until((b.end - now) / 1000)}`;
+    const plan = b.fee >= 100 ? `your ${dollars(b.fee)} plan` : "your plan";
+    const cell = (name, text, used, total, tip) => this.figure(t, `bill-${name}`, name, text, tip, total ? used / total : used ? 1 : 0);
+    const cells = b.parts.map((p) => cell(p.name, `${thousands(p.used)} / ${thousands(p.included)} ${p.unit}`, p.used, p.included,
+      [`${thousands(p.used)} of the ${thousands(p.included)} ${p.unit} in ${plan}`, p.over && `${dollars(p.over)} beyond it`, ends].filter(Boolean).join(" · ")));
     if (b.prepaid) {
       const { used, granted } = b.prepaid;
       cells.push(cell("Pay as you go", `${dollars(used)} / ${dollars(granted)}`, used, granted, `Fly credit you bought: ${dollars(granted - used)} of ${dollars(granted)} left`));
     }
-    const per = this.width >= 600 ? cells.length : 2;
-    return cells.filter((_, i) => i % per === 0).map((_, i) => h_flex().flex_none().pt(2).gap(14).items_start().children(cells.slice(i * per, (i + 1) * per)));
+    return this.pairs(cells);
+  }
+
+  readAws(off, force, cx) {
+    cx.spawn(async (cx) => {
+      if (await readInstances(off, force)) cx.notify();
+      if (conf().cost === "show" && (await readCosts(off))) cx.notify();
+    });
+  }
+
+  // What EC2 cost this month and last in every region, before credits.
+  cost(t, picked, now) {
+    const s = costTotals(costs(), picked.map((p) => p.name));
+    const line = (id, text) => div().id(id).h(18).truncate().text_size(11).text_color(t.muted).child(text);
+    const failed = s.errors.map((p) => line(`cost-error-${p.name}`, `${p.name}: no cost, ${p.error}`));
+    if (!s.now) return failed.length || !picked.some((p) => p.at && !p.error) ? failed : [line("cost-reading", "Reading cost…")];
+    const month = monthName(s.now.month);
+    const cell = (name, cents, tip) => this.figure(t, `cost-${name}`, name, price(cents), tip);
+    return [...failed, ...this.pairs([
+      cell(month, s.now.total, `EC2 so far in ${month}, all regions, before credits · read ${since(s.at, now)}, every 6 hours`),
+      ...(s.before ? [cell(monthName(s.before.month), s.before.total, `EC2 in all of ${monthName(s.before.month)}, before credits`)] : []),
+      cell("Compute", s.now.compute, `${thousands(s.now.hours)} instance-hours in ${month}`),
+      cell("Storage & other", s.now.storage + s.now.other, `In ${month}: volumes and snapshots ${price(s.now.storage)} · data transfer and the rest ${price(s.now.other)}`),
+    ])];
   }
 
   instances(t, c) {
@@ -376,7 +408,7 @@ export default class Fleet extends View {
     const picked = EC2.names.filter((n) => !c.awsOff.includes(n)).map(profile);
     const all = instanceRows(picked);
     const read = picked.filter((p) => p.at && !p.error);
-    const again = (off, cx) => cx.spawn(async (cx) => { if (await readInstances(off, true)) cx.notify(); });
+    const again = (off, cx) => this.readAws(off, true, cx);
     const pick = (name) => {
       const on = !c.awsOff.includes(name);
       const off = on ? [...c.awsOff, name] : c.awsOff.filter((n) => n !== name);
@@ -408,7 +440,11 @@ export default class Fleet extends View {
     const stopped = count("stopped");
     return this.strip(t, c, {
       title: "EC2", key: "ec2", site: "AWS EC2", url: EC2_CONSOLE, picks: EC2.names.length > 1 ? EC2.names.map(pick) : [],
-      toggles: [stopped && { key: "ec2", text: `${c.ec2 === "hide" ? "show" : "hide"} ${stopped} stopped`, tip: "Stopped instances, whose disks still cost money" }],
+      toggles: [
+        stopped && { key: "ec2", text: `${c.ec2 === "hide" ? "show" : "hide"} ${stopped} stopped`, tip: "Stopped instances, whose disks still cost money" },
+        picked.length && { key: "cost", text: c.cost === "hide" ? "show cost" : "hide cost", tip: "What EC2 cost this month. AWS charges $0.01 a reading, one per account every 6 hours while shown",
+          then: (cx) => this.readAws(c.awsOff, false, cx) },
+      ],
       summary: [
         all.length ? `${count("running") || "none"} running` : null,
         read.length && !all.length ? (read.length < picked.length ? `none in ${read.map((p) => p.name).join(", ")}` : "no instances") : null,
@@ -418,6 +454,7 @@ export default class Fleet extends View {
       rows: [
         ...picked.filter((p) => p.error).map(failed),
         ...(shown.length ? [v_flex().id("ec2-rows").max_h(EC2_ROWS_H).gap(4).overflow_y_scrollbar().children(shown.map(row))] : []),
+        ...(c.cost === "show" ? this.cost(t, picked, now) : []),
       ],
     });
   }

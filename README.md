@@ -59,6 +59,7 @@ The gear opens settings, shared by every copy:
 | Idle sprites | show or hide projects with no sprite running |
 | Sprites usage | show or hide the month's use of your Fly plan, hidden by default |
 | Stopped EC2 | show or hide stopped instances |
+| EC2 cost | show or hide what EC2 cost this month, hidden by default |
 | Alerts | on or off |
 
 ### Sprites
@@ -76,6 +77,8 @@ Below the sprites, the EC2 instances of every AWS CLI profile, each in its profi
 With more than one profile, click its name beside the heading to leave it out or bring it back. One left out isn't read.
 
 A profile that can't be read says why, with the `aws login` command when it is signed out, and keeps its last list. Click it to read again.
+
+**show cost** adds what EC2 cost this month and last over the picked profiles, in every region and before credits, then this month's compute and storage. It comes from Cost Explorer, which charges $0.01 a request. Fleet asks at most once per AWS account every 6 hours, only while the cost is shown, and keeps the last reading across restarts.
 
 ### Always visible
 
@@ -109,6 +112,7 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 | `fly sprites list --json` | every 15 min |
 | `fly billing` and `fly billing usage` | every hour |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
+| `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
 | a Python script counting tokens on each machine | every 5 min |
 
 The token script reads only what each transcript gained since its last run, and keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes. Agent status comes from Herdr live. Fleet makes no network requests itself; `gh`, `fly` and `aws` do.
