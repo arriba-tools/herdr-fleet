@@ -57,6 +57,7 @@ The gear opens settings, shared by every copy:
 | Resting agents | fold into the footer, or show |
 | Offline machines | show or hide |
 | Idle sprites | show or hide projects with no sprite running |
+| Sprites usage | show or hide the month's use of your Fly plan, hidden by default |
 | Stopped EC2 | show or hide stopped instances |
 | Alerts | on or off |
 
@@ -64,7 +65,7 @@ The gear opens settings, shared by every copy:
 
 At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is running, a hollow one cold. **hide idle** beside the heading hides projects with no sprite running, and **show 5 idle** brings them back.
 
-Below them, the month's Sprites CPU, RAM and storage, each beside what your Fly plan includes, then any pay-as-you-go credit you bought, with a bar that turns amber at 70% and red at 90%. Point at one for what it cost beyond the plan and when the month resets. Fly's figures run up to a few hours behind.
+**show usage** adds the month's Sprites CPU, RAM and storage below them, each beside what your Fly plan includes, then any pay-as-you-go credit you bought, with a bar that turns amber at 70% and red at 90%. Point at one for what it cost beyond the plan and when the month resets. Fly's figures run up to a few hours behind.
 
 Click **Sprites** to open your Fly.io dashboard, or **EC2** below it to open the AWS console.
 

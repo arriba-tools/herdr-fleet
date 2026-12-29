@@ -299,18 +299,18 @@ export default class Fleet extends View {
       .when(Boolean(EC2.names?.length), (el) => el.child(this.instances(t, c)));
   }
 
-  // A section under the cards: its title, picks and toggle, a summary at the right, then its rows.
-  strip(t, c, { title, key, site, url, picks = [], toggle, tip, summary, rows }) {
+  // A section under the cards: its title, picks and toggles, a summary at the right, then its rows.
+  strip(t, c, { title, key, site, url, picks = [], toggles, summary, rows }) {
     return v_flex().flex_none().px(this.docked ? 12 : 16).py(8).gap(4).border_t(1).border_color(t.border).text_size(12)
       .child(h_flex().flex_none().min_h(18).gap(8).items_start().justify_between().text_size(11.5).line_height("18px").text_color(t.dim)
         .child(h_flex().flex_1().min_w(0).flex_wrap().gap_x(2).items_center()
           .child(div().id(`${key}-open`).mr(6).font_medium().cursor_pointer().hover((s) => s.text_color(t.foreground))
             .tooltip(`Open ${site}`).on_click(() => open(url)).child(title))
           .children(picks)
-          .when(Boolean(toggle), (el) => el.child(div().id(`${key}-toggle`).ml(picks.length ? 6 : 0).text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
-            .tooltip(tip)
-            .on_click(() => setShared("fleet.settings", { ...c, [key]: c[key] === "hide" ? "show" : "hide" }))
-            .child(toggle))))
+          .children(toggles.filter(Boolean).map((o, i) => div().id(`${o.key}-toggle`).ml(i || picks.length ? 6 : 0).text_size(11).cursor_pointer().hover((s) => s.text_color(t.foreground))
+            .tooltip(o.tip)
+            .on_click(() => setShared("fleet.settings", { ...c, [o.key]: c[o.key] === "hide" ? "show" : "hide" }))
+            .child(o.text))))
         .child(div().flex_none().child(summary.filter(Boolean).join(" · "))))
       .children(rows);
   }
@@ -337,13 +337,16 @@ export default class Fleet extends View {
     const idle = groups.filter((g) => !g.running).length;
     return this.strip(t, c, {
       title: "Sprites", key: "sprites", site: "Fly.io", url: `https://fly.io/dashboard/${SPRITES.org ?? ""}`,
-      toggle: idle && (c.sprites === "hide" ? `show ${idle} idle` : "hide idle"), tip: "Projects with no sprite running",
+      toggles: [
+        idle && { key: "sprites", text: c.sprites === "hide" ? `show ${idle} idle` : "hide idle", tip: "Projects with no sprite running" },
+        SPRITES.bill && { key: "usage", text: c.usage === "hide" ? "show usage" : "hide usage", tip: "This month's use of your Fly plan" },
+      ],
       summary: [running ? `${running} running` : null, rest ? `${rest} cold` : null, since(SPRITES.at, now)],
       rows: [
         ...groups.filter((g) => g.running || c.sprites !== "hide").map((g) => h_flex().h(18).gap(8).items_center()
           .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
           .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))),
-        ...(SPRITES.bill ? this.bill(t, SPRITES.bill, now) : []),
+        ...(SPRITES.bill && c.usage !== "hide" ? this.bill(t, SPRITES.bill, now) : []),
       ],
     });
   }
@@ -405,7 +408,7 @@ export default class Fleet extends View {
     const stopped = count("stopped");
     return this.strip(t, c, {
       title: "EC2", key: "ec2", site: "AWS EC2", url: EC2_CONSOLE, picks: EC2.names.length > 1 ? EC2.names.map(pick) : [],
-      toggle: stopped && `${c.ec2 === "hide" ? "show" : "hide"} ${stopped} stopped`, tip: "Stopped instances, whose disks still cost money",
+      toggles: [stopped && { key: "ec2", text: `${c.ec2 === "hide" ? "show" : "hide"} ${stopped} stopped`, tip: "Stopped instances, whose disks still cost money" }],
       summary: [
         all.length ? `${count("running") || "none"} running` : null,
         read.length && !all.length ? (read.length < picked.length ? `none in ${read.map((p) => p.name).join(", ")}` : "no instances") : null,

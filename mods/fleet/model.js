@@ -191,6 +191,7 @@ export const SETTINGS = [
   { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "sprites", label: "Idle sprites", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
+  { key: "usage", label: "Sprites usage", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "ec2", label: "Stopped EC2", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "alerts", label: "Alerts", default: "on", choices: [["on", "On"], ["off", "Off"]] },
 ];
