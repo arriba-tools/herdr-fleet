@@ -8,7 +8,7 @@ import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
 import { AGENTS, readAgents } from "./agents.js";
-import { noticeBar, noticeList, watchNotices } from "./notices.js";
+import { closeStray, noticeBar, noticeList, watchNotices } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
@@ -68,6 +68,7 @@ export default class Fleet extends View {
     poll();
     cx.timer.every(15000, poll);
     cx.timer.every(500, (cx) => {
+      if (this.mode === "notices") closeStray(props().overlay);
       readAgents();
       const turn = GITHUB.turn + JIRA.turn + AGENTS.turn;
       const news = this.mode === "github" && watchNotices();

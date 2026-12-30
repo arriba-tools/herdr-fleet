@@ -81,6 +81,9 @@ function closeList() {
   OPEN.overlay = OPEN.site = null;
 }
 
+// A list left open by a reload of this mod is nobody's, so it closes itself.
+export const closeStray = (overlay) => { if (OPEN.overlay !== overlay) closeOverlay(overlay); };
+
 // Runs `rested` once the pointer has rested on `place`, and closes the list once it is over neither.
 function track(place, cx, over, rested) {
   if (over) OPEN.over = place; else if (OPEN.over === place) OPEN.over = null;
