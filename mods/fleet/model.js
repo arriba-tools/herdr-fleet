@@ -491,7 +491,9 @@ export function parseNotifications(stdout) {
   }).sort((a, b) => b.at - a.at);
 }
 
-export const JIRA_DAYS = 3;
+export const JIRA_ROLES = ["assigned", "reported", "watching"];
+export const JIRA_SPANS = [1, 3, 7];
+export const jiraView = (saved) => ({ off: (saved?.off ?? []).filter((r) => JIRA_ROLES.includes(r)), days: JIRA_SPANS.includes(saved?.days) ? saved.days : 3 });
 const stamp = (s) => Date.parse(String(s ?? "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) || 0;
 const names = (node, id) => (node?.type === "mention" && node.attrs?.id === id) || (node?.content ?? []).some((n) => names(n, id));
 const plain = (node) => (node?.type === "text" ? node.text : node?.type === "mention" ? node.attrs?.text ?? "" : (node?.content ?? []).map(plain).join(node?.type === "paragraph" ? "" : " "));
@@ -499,19 +501,20 @@ const firstLine = (body) => (body?.content ?? []).map((n) => plain(n).trim().rep
 
 // A Jira search with changelogs, as one item per issue that other people changed in the last days:
 // a comment, a new status, or giving it to you. Your own later work on an issue counts as reading it.
-export function parseJira(stdout, { me, site, now, read = {} }) {
+export function parseJira(stdout, { me, site, now, days = 3, read = {} }) {
   let j;
   try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
   if (!Array.isArray(j?.issues)) return null;
   return j.issues.flatMap(({ key, fields: f, changelog }) => {
-    const mine = f.assignee?.accountId === me && f.status?.statusCategory?.key !== "done";
+    const done = f.status?.statusCategory?.key === "done";
+    const mine = f.assignee?.accountId === me && !done;
     const history = changelog?.histories ?? [];
     const all = [
       ...history.map((h) => ({ at: stamp(h.created), by: h.author, items: h.items ?? [] })),
       ...(f.comment?.comments ?? []).map((c) => ({ at: stamp(c.created), by: c.author, body: c.body, items: [] })),
       { at: stamp(f.created), by: f.creator, items: mine && !history.some((h) => h.items?.some((i) => i.field === "assignee")) ? [{ field: "assignee", to: me }] : [] },
     ];
-    const seen = Math.max(now - JIRA_DAYS * 86400000, read[key] ?? 0, ...all.filter((a) => a.by?.accountId === me).map((a) => a.at));
+    const seen = Math.max(now - days * 86400000, read[key] ?? 0, ...all.filter((a) => a.by?.accountId === me).map((a) => a.at));
     const news = all.filter((a) => a.at > seen && a.by?.accountType !== "app").sort((a, b) => b.at - a.at).flatMap((a) => [
       ...(a.body ? [{ ...a, kind: names(a.body, me) ? "mentioned you" : "commented" }] : []),
       ...a.items.flatMap((i) => (i.field === "status" ? [{ ...a, kind: `moved to ${i.toString}` }] : i.field === "assignee" && i.to === me && mine ? [{ ...a, kind: "assigned to you" }] : [])),
@@ -521,24 +524,32 @@ export function parseJira(stdout, { me, site, now, read = {} }) {
     const said = loud?.body ? loud : news.find((a) => a.body);
     const by = (said ?? loud ?? news[0]).by?.displayName ?? "someone";
     const text = said ? firstLine(said.body) : "";
+    const moved = news.find((a) => a.kind.startsWith("moved"));
     return [{ id: `jira-${key}`, type: "Jira", repo: key, title: f.summary ?? "", detail: text ? `${by.split(" ")[0]}: ${text}` : by, loud: Boolean(loud),
-      reason: (loud ?? news.find((a) => a.kind.startsWith("moved")) ?? news[0]).kind, at: news[0].at, link: `https://${site}/browse/${key}` }];
+      reason: (loud ?? moved ?? news[0]).kind, at: news[0].at, link: `https://${site}/browse/${key}`,
+      group: loud ? "needs" : !moved ? "comments" : done ? "finished" : "moved",
+      role: f.assignee?.accountId === me ? "assigned" : f.reporter?.accountId === me ? "reported" : "watching" }];
   }).sort((a, b) => b.at - a.at);
 }
+
+// What the filters leave in. What needs you always shows.
+export const jiraShown = (list, view, now) => list.filter((n) => now - n.at < view.days * 86400000 && (n.loud || !view.off.includes(n.role)));
 
 const LOUD = new Set(["review requested", "mentioned", "team mentioned", "assigned", "approval requested", "security alert"]);
 const NOTICES = [
   { id: "needs", label: "Needs you", brief: ["needs you", "need you"], has: (n) => n.loud || LOUD.has(n.reason) },
-  { id: "jira", label: "Updates", brief: ["update", "updates"], has: (n) => n.type === "Jira" },
+  { id: "comments", label: "Comments", brief: ["comment", "comments"], has: (n) => n.group === "comments" },
+  { id: "moved", label: "Moved", brief: ["moved", "moved"], has: (n) => n.group === "moved" },
+  { id: "finished", label: "Finished", brief: ["finished", "finished"], has: (n) => n.group === "finished" },
   { id: "releases", label: "Releases", brief: ["release", "releases"], has: (n) => n.type === "Release" },
   { id: "yours", label: "Yours", brief: ["yours", "yours"], has: (n) => n.reason === "your thread" || n.reason === "CI" },
   { id: "following", label: "Following", brief: ["following", "following"], has: () => true },
 ];
 
-// Notifications in the groups that have any: what needs you, Jira's updates, yours, what you follow, then releases.
+// Notifications in the groups that have any: what needs you, Jira's by what happened, yours, what you follow, then releases.
 export function groupNotifications(list) {
   const groups = NOTICES.map((g) => ({ ...g, items: [] }));
   for (const n of list) groups.find((g) => g.has(n)).items.push(n);
-  return ["needs", "jira", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
+  return ["needs", "comments", "moved", "finished", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
     .map(({ id, label, brief, items }) => ({ id, label, items, brief: `${items.length} ${brief[items.length === 1 ? 0 : 1]}` }));
 }

@@ -1,10 +1,10 @@
 import { exec, setShared, shared, window } from "herdr";
-import { JIRA_DAYS, parseJira } from "./model.js";
+import { jiraShown, jiraView, parseJira } from "./model.js";
 
 const JIRA_EVERY = 2 * 60000;
-const QUERY = JSON.stringify({
-  jql: `(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= -${JIRA_DAYS}d ORDER BY updated DESC`,
-  fields: ["summary", "status", "comment", "assignee", "creator", "created"], expand: "changelog", maxResults: 50,
+const query = (days) => JSON.stringify({
+  jql: `(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= -${days}d ORDER BY updated DESC`,
+  fields: ["summary", "status", "comment", "assignee", "reporter", "creator", "created"], expand: "changelog", maxResults: 50,
 });
 const MISSING = 127;
 // Herdr's PATH lacks cargo's folder.
@@ -17,6 +17,8 @@ let started = 0;
 
 // Jira keeps no unread list, so what was opened or dismissed is saved here: issue key → its last change by then.
 const read = () => shared("fleet.jiraRead") ?? {};
+export const view = () => jiraView(shared("fleet.jiraView"));
+export const jiraList = () => JIRA.list && jiraShown(JIRA.list, view(), Date.now());
 
 async function fetchJira() {
   const bash = (script, ...args) => exec("bash", ["-c", FIND + script, "jira", ...args], { timeout: 30000 });
@@ -25,8 +27,10 @@ async function fetchJira() {
   if (login.code !== 0) throw new Error("signed out; run jira-arriba auth login");
   const { accountId: me, cloudId, site, source } = JSON.parse(login.stdout);
   const base = /oauth/.test(source) ? `https://api.atlassian.com/ex/jira/${cloudId}/rest/api/3` : `https://${site}/rest/api/3`;
-  const r = await bash(SEARCH, base, QUERY);
-  const list = parseJira(r.stdout, { me, site, now: Date.now(), read: read() });
+  const { days } = view();
+  const r = await bash(SEARCH, base, query(days));
+  if (days !== view().days) return; // a newer search is running
+  const list = parseJira(r.stdout, { me, site, now: Date.now(), days, read: read() });
   if (!list) throw new Error((r.stderr || r.stdout || "no answer").trim().split("\n")[0].slice(0, 120));
   Object.assign(JIRA, { list, site, error: null });
 }
@@ -38,8 +42,14 @@ export async function readJira() {
   JIRA.turn++;
 }
 
+export function setView(patch) {
+  setShared("fleet.jiraView", { ...view(), ...patch });
+  JIRA.turn++;
+  if (patch.days) { started = 0; readJira(); }
+}
+
 export function markJiraRead(items) {
-  const old = Date.now() - 2 * JIRA_DAYS * 86400000;
+  const old = Date.now() - 14 * 86400000;
   const kept = Object.entries(read()).filter(([, at]) => at > old);
   setShared("fleet.jiraRead", Object.fromEntries([...kept, ...items.map((n) => [n.repo, n.at])]));
   const gone = new Set(items.map((n) => n.id));

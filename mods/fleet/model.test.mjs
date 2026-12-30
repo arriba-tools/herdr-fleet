@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -380,6 +380,19 @@ test("parseJira keeps what others really changed since you last worked on an iss
   assert.deepEqual(read([seen], { "C-1": now - 2 * 3600000 }), [["C-1", "moved to Open", "ann Smith", false]]);
   assert.deepEqual(read([seen], { "C-1": now - 3600000 }), []);
   assert.equal(parseJira('{"errorMessages":["no"]}', { me: "me" }), null);
+
+  const closed = { status: { statusCategory: { key: "done" } } };
+  const list = parseJira(JSON.stringify({ issues: [
+    issue("D-1", { histories: [change(1, "ann", status("Closed"))], ...closed, assignee: who("me") }), issue("D-2", { histories: [change(2, "ann", status("In Progress"))], reporter: who("me") }),
+    issue("D-3", { comments: [say(30, who("ann"), text("hm"))] }), issue("D-4", { comments: [say(4, who("ann"), { type: "mention", attrs: { id: "me", text: "@me" } })] }),
+  ] }), { me: "me", site: "x.jira.com", now });
+  assert.deepEqual(list.map((n) => [n.repo, n.group, n.role]), [["D-1", "finished", "assigned"], ["D-2", "moved", "reported"], ["D-4", "needs", "watching"], ["D-3", "comments", "watching"]]);
+  assert.deepEqual(groupNotifications(list).map((g) => g.brief), ["1 needs you", "1 comment", "1 moved", "1 finished"]);
+  const shown = (view) => jiraShown(list, jiraView(view), now).map((n) => n.repo);
+  assert.deepEqual(shown(null), ["D-1", "D-2", "D-4", "D-3"]);
+  assert.deepEqual(shown({ off: ["watching"], days: 3 }), ["D-1", "D-2", "D-4"]);
+  assert.deepEqual(shown({ off: ["assigned", "bad"], days: 1 }), ["D-2", "D-4"]);
+  assert.deepEqual(jiraView({ off: ["bad"], days: 5 }), { off: [], days: 3 });
 });
 
 test("groupNotifications puts what needs you first and releases last, leaving out empty groups", () => {
@@ -388,6 +401,6 @@ test("groupNotifications puts what needs you first and releases last, leaving ou
   assert.deepEqual(groups.map((g) => [g.id, g.items.map((x) => x.id)]), [["needs", [3, 5, 6]], ["yours", [4, 7]], ["following", [2]], ["releases", [1]]]);
   assert.deepEqual(groups.map((g) => g.brief), ["3 need you", "2 yours", "1 following", "1 release"]);
   assert.deepEqual(groupNotifications([n(1, "mentioned")]).map((g) => g.brief), ["1 needs you"]);
-  assert.deepEqual(groupNotifications([n(1, "commented", "Jira"), { ...n(2, "mentioned you", "Jira"), loud: true }]).map((g) => [g.brief, g.items[0].id]), [["1 needs you", 2], ["1 update", 1]]);
+  assert.deepEqual(groupNotifications([{ ...n(1, "commented", "Jira"), group: "comments" }, { ...n(2, "mentioned you", "Jira"), loud: true }]).map((g) => [g.brief, g.items[0].id]), [["1 needs you", 2], ["1 comment", 1]]);
   assert.deepEqual(groupNotifications([]), []);
 });

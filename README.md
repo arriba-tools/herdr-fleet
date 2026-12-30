@@ -107,14 +107,13 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 `github.sh` adds a bar under the terminals of `main-fleet` with a button for your unread GitHub notifications and one for recent Jira changes. Each shows how many are in each group, then the newest that matters most. Click one for its list, or, when there is nothing new, to open the site:
 
 - **Needs you:** review requests, mentions, assignments and security alerts, in red.
-- **Updates:** in Jira, other people's comments and status changes on issues you are assigned, reported or watch.
 - **Yours:** your own threads and CI runs.
 - **Following:** the rest, except releases.
 - **Releases:** folded until you click the group, as any group can be.
 
 Click a notification to open it, or its × to dismiss it; either marks it read, as **mark all read** does for a group. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub.
 
-Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. Each issue has one row, for the last 3 days. Edits to other fields, such as the sprint or priority, and changes by apps don't count. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again.
+Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. It lists other people's comments, status changes and assignments on issues you are assigned, reported or watch, one row per issue, grouped into Needs you, Comments, Moved and Finished. Edits to other fields, such as the sprint or priority, and changes by apps don't count. The list's filters turn off issues that are assigned to you, that you reported or that you only watch, and reach back 1, 3 or 7 days. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again.
 
 Run `github.sh` again if your bar still runs under Fleet too.
 
