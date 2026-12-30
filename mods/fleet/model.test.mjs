@@ -317,7 +317,7 @@ test("parseThreads gives each thread's state and what others did since you read 
   const pull = (extra) => ({ __typename: "PullRequest", state: "OPEN", isDraft: false, author: who("ann"), createdAt: "2026-12-01T00:00:00Z", bodyText: "Why\n\nHow", mergedAt: null, mergedBy: null, reviewDecision: "REVIEW_REQUIRED", additions: 3, deletions: 1,
     comments: { nodes: [] }, reviews: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }, ...extra });
   const items = [1, 2, 3, 4, 5].map((i) => ({ repo: "o/r", number: String(i), seen: Date.parse("2026-12-10T00:00:00Z") }));
-  assert.match(threadsQuery(items), /n4:repository\(owner:"o",name:"r"\)\{issueOrPullRequest\(number:5\)/);
+  assert.match(threadsQuery(items), /n4:repository\(owner:"o",name:"r"\)\{viewerPermission viewerDefaultMergeMethod issueOrPullRequest\(number:5\)/);
   const old = "2026-12-05T00:00:00Z", fresh = "2026-12-11T00:00:00Z";
   const [a, b, c, d, e] = parseThreads(JSON.stringify({ data: { viewer: { login: "me" },
     n0: { issueOrPullRequest: pull({ comments: { nodes: [comment("bob", old, "old"), comment("me", fresh, "mine"), comment("bob", fresh, "one\ntwo")] }, reviews: { nodes: [{ author: who("cat"), submittedAt: "2026-12-12T00:00:00Z", state: "APPROVED", bodyText: "", comments: { nodes: [{ bodyText: "nit" }] } }] } }) },
@@ -331,6 +331,15 @@ test("parseThreads gives each thread's state and what others did since you read 
   assert.deepEqual([d.status, d.facts, d.updates[0].lines], [{ name: "Closed", state: "merged" }, null, ["1", "2", "3", "4", "…"]]);
   assert.deepEqual(e, {});
   assert.equal(parseThreads("gh: no", items), null);
+  const read = (permission, extra) => parseThreads(JSON.stringify({ data: { viewer: { login: "me" }, n0: { viewerPermission: permission, viewerDefaultMergeMethod: "SQUASH", issueOrPullRequest: pull({ headRefOid: "abc", viewerDidAuthor: false, viewerLatestReview: null, viewerLatestReviewRequest: null, ...extra }) } } }), items.slice(0, 1))[0];
+  const approve = (...args) => read(...args).approve;
+  const review = (state, oid) => ({ viewerLatestReview: { state, commit: { oid } } });
+  assert.deepEqual([approve("WRITE"), approve("READ", { viewerLatestReviewRequest: { id: "x" } }), approve("ADMIN", review("COMMENTED", "abc")), approve("ADMIN", review("APPROVED", "old"))], ["abc", "abc", "abc", "abc"]);
+  assert.deepEqual([approve("READ"), approve("ADMIN", { viewerDidAuthor: true }), approve("ADMIN", { isDraft: true }), approve("ADMIN", { state: "MERGED" }), approve("ADMIN", review("APPROVED", "abc")), d.approve], [null, null, null, null, null, null]);
+  const merge = (permission, mergeStateStatus, extra) => read(permission, { mergeStateStatus, baseRefName: "main", ...extra }).merge;
+  assert.deepEqual([merge("WRITE", "CLEAN"), merge("ADMIN", "HAS_HOOKS", { viewerDidAuthor: true })], Array(2).fill({ head: "abc", method: "squash", base: "main" }));
+  assert.deepEqual([merge("READ", "CLEAN"), merge("ADMIN", "BLOCKED"), merge("ADMIN", "UNSTABLE"), merge("ADMIN", "CLEAN", { state: "MERGED" }), merge("ADMIN", "CLEAN", { isDraft: true }), d.merge], Array(6).fill(null));
+  assert.deepEqual([read("ADMIN", { mergeStateStatus: "UNKNOWN" }).unsure, read("ADMIN", { mergeStateStatus: "CLEAN" }).unsure], [true, false]);
 });
 
 test("lastWords takes the last message, or the question of an open dialog", () => {

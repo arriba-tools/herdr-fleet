@@ -1,9 +1,12 @@
 import { exec } from "herdr";
+import { later } from "./later.js";
 import { parseNotifications, parseThreads, threadsQuery } from "./model.js";
 
 export const GITHUB_EVERY = 60000;
 // turn counts changes, for the bar and the list to follow.
-export const GITHUB = { list: null, at: 0, error: null, refused: null, turn: 0 };
+// acting holds what is being done to a pull request, by notification: {kind, step}, the step being "busy"
+// or "done". declined says why the last of these failed.
+export const GITHUB = { list: null, at: 0, error: null, refused: null, turn: 0, acting: new Map(), declined: null };
 let started = 0;
 // Threads marked read here, kept out until GitHub's list catches up.
 const read = new Map();
@@ -21,15 +24,28 @@ async function readThreads() {
   const wanted = GITHUB.list.filter((n) => n.number && !threads.has(threadKey(n)));
   const batches = [];
   for (let i = 0; i < wanted.length; i += BATCH) batches.push(wanted.slice(i, i + BATCH));
-  await Promise.all(batches.map(async (items) => {
-    // gh fails when one thread can't be read, but still prints the rest.
-    const r = await exec("gh", ["api", "graphql", "-f", `query=${threadsQuery(items)}`], { timeout: 30000 }).catch(() => null);
-    const found = parseThreads(r?.stdout, items);
-    if (!found) return;
-    items.forEach((n, i) => threads.set(threadKey(n), found[i]));
-    GITHUB.list = withThreads(GITHUB.list);
-    GITHUB.turn++;
-  }));
+  await Promise.all(batches.map(readSome));
+}
+
+async function readSome(items) {
+  // gh fails when one thread can't be read, but still prints the rest.
+  const r = await exec("gh", ["api", "graphql", "-f", `query=${threadsQuery(items)}`], { timeout: 30000 }).catch(() => null);
+  const found = parseThreads(r?.stdout, items);
+  if (!found) return;
+  items.forEach((n, i) => threads.set(threadKey(n), { ...found[i], readAt: Date.now() }));
+  if (GITHUB.list) GITHUB.list = withThreads(GITHUB.list);
+  GITHUB.turn++;
+}
+
+const FRESH_MS = 20000;
+const latest = (n) => threads.get(threadKey(n)) ?? {};
+
+// Reads an open pull request again unless it was just read: its checks may have finished since. Returns
+// whether GitHub is still working out if it can be merged.
+export async function refresh(n, force = false) {
+  if (n.type !== "PullRequest" || !force && (n.status?.state !== "open" || Date.now() - (latest(n).readAt ?? 0) < FRESH_MS)) return false;
+  await readSome([n]);
+  return Boolean(latest(n).unsure);
 }
 
 // Unread notifications through gh, which already holds the login.
@@ -66,6 +82,57 @@ export async function markRead(id) {
   const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`;
   GITHUB.refused = /notifications" scope/.test(text) ? "gh auth refresh -h github.com -s notifications" : text.trim().split("\n")[0] || "gh failed";
   return false;
+}
+
+const gh = (...args) => exec("gh", ["api", ...args], { timeout: 30000 }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+function failure(r) {
+  const lines = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.split("\n").map((line) => line.trim()).filter(Boolean);
+  return (lines.find((line) => line.startsWith("gh: ")) ?? lines[0] ?? "gh failed").replace(/^gh: /, "");
+}
+
+const DONE_MS = 1500;
+const ACTS = {
+  approve: (at, head) => gh("-X", "POST", `${at}/reviews`, "-f", "event=APPROVE", "-f", `commit_id=${head}`),
+  merge: (at, head, method) => gh("-X", "PUT", `${at}/merge`, "-f", `sha=${head}`, "-f", `merge_method=${method}`),
+};
+
+// Approves or merges a pull request at `head`, the commit the list showed. One that changed since is
+// left alone, for you to look at again.
+export function act(n, kind, head, method) {
+  if (GITHUB.acting.has(n.id)) return;
+  GITHUB.acting.set(n.id, { kind, step: "busy" });
+  GITHUB.declined = null;
+  GITHUB.turn++;
+  later(async (cx) => {
+    if (!(await send(n, kind, head, method))) return;
+    await cx.sleep(DONE_MS);
+    await finish(n, kind);
+  });
+}
+
+async function send(n, kind, head, method) {
+  const at = `repos/${n.repo}/pulls/${n.number}`;
+  const now = await gh(at, "--jq", '"\\(.state) \\(.head.sha)"');
+  const [state, sha] = String(now.stdout ?? "").trim().split(" ");
+  let why = now.code !== 0 ? failure(now) : state !== "open" ? "it is closed" : sha !== head ? "it has new commits since you looked" : null;
+  if (!why) {
+    const r = await ACTS[kind](at, head, method);
+    if (r.code !== 0) why = failure(r);
+  }
+  if (why) GITHUB.declined = `can't ${kind} ${n.repo.split("/").pop()} #${n.number}: ${why}`;
+  if (why) GITHUB.acting.delete(n.id); else GITHUB.acting.set(n.id, { kind, step: "done" });
+  GITHUB.turn++;
+  await refresh(n, true);
+  return !why;
+}
+
+// Takes a pull request off the list once you are done with it: an approved one that you can now
+// merge stays.
+async function finish(n, kind) {
+  if (latest(n).unsure) await refresh(n, true);
+  if (kind === "merge" || !latest(n).merge) await markRead(n.id);
+  GITHUB.acting.delete(n.id);
+  GITHUB.turn++;
 }
 
 export async function markAllRead(ids) {

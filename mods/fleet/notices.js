@@ -2,7 +2,7 @@ import { div, svg } from "gpui-kit";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared, window } from "herdr";
 import { AGENTS, agentList, dismissAgents } from "./agents.js";
-import { GITHUB, markAllRead } from "./github.js";
+import { GITHUB, act, markAllRead, refresh } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
 import { later } from "./later.js";
 import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits, noticeKey, see, unseen } from "./model.js";
@@ -38,8 +38,8 @@ const glyph = (n) => svg(n.type === "Agent" ? "icons/agent.svg" : `mods/fleet/${
 const read = (site, items) => later(() => site.read(items));
 
 function problem(t, site) {
-  const { refused, error } = site.at;
-  const [text, tip] = refused ? (refused.startsWith("gh auth") ? ["can't mark read: gh needs the notifications scope", `Run: ${refused}`] : ["can't mark read", `${site.name}: ${refused}`])
+  const { refused, error, declined } = site.at;
+  const [text, tip] = declined ? [declined, declined] : refused ? (refused.startsWith("gh auth") ? ["can't mark read: gh needs the notifications scope", `Run: ${refused}`] : ["can't mark read", `${site.name}: ${refused}`])
     : error ? [error, error] : [];
   return text ? [div().id(`problem-${site.name}`).min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(tip).child(text)] : [];
 }
@@ -150,8 +150,58 @@ export function noticeBar(view, t) {
     .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")));
 }
 
+const SURE_MS = 5000, DOUBLE_MS = 400;
+const METHODS = { merge: "Merge", squash: "Squash", rebase: "Rebase" };
+
+// What you can do to a pull request, at the commit it was last read at.
+function acts(n) {
+  const name = `${place(n)} ${number(n)}`;
+  const { method, head, base } = n.merge ?? {};
+  return [
+    ...(n.approve ? [{ kind: "approve", head: n.approve, color: GREEN, labels: { ask: "Approve", sure: "Confirm?", busy: "…", done: "Approved" },
+      tip: `Approve ${name} at ${n.approve.slice(0, 7)}`, sure: `Click again to approve ${name} on GitHub` }] : []),
+    ...(n.merge ? [{ kind: "merge", head, method, color: PURPLE, labels: { ask: "Merge", sure: `${METHODS[method]}?`, busy: "…", done: "Merged" },
+      tip: `${METHODS[method]} ${name} into ${base} at ${head.slice(0, 7)}`, sure: `Click again to ${method} ${name} into ${base} on GitHub` }] : []),
+  ];
+}
+
+// Takes a second click to act. A double click doesn't count as one.
+function actButton(view, t, n, { kind, head, method, color, labels, tip, sure }) {
+  const doing = GITHUB.acting.get(n.id);
+  const asked = view.sure?.id === n.id && view.sure.kind === kind && view.sure.head === head;
+  const step = doing?.kind === kind ? doing.step : doing ? "wait" : asked ? "sure" : "ask";
+  const press = (cx) => {
+    if (step === "ask") {
+      const asked = view.sure = { id: n.id, kind, head, at: Date.now() };
+      GITHUB.declined = null;
+      cx.timer.after(SURE_MS, (cx) => { if (view.sure === asked) { view.sure = null; cx.notify(); } });
+    } else if (step === "sure" && Date.now() - view.sure.at > DOUBLE_MS) {
+      view.sure = null;
+      view.doing = { ...view.doing, [n.id]: acts(n) }; // the same buttons until it is done
+      act(n, kind, head, method);
+    }
+    cx.notify();
+  };
+  return h_flex().id(`${kind}-${n.id}`).w(68).h(20).flex_none().items_center().justify_center().rounded(5).border_1().border_color(color).text_size(11).font_medium()
+    .when(step === "sure", (el) => el.bg(color).text_color("#ffffff")).when(step !== "sure", (el) => el.text_color(color))
+    .when(step === "ask", (el) => el.hover((s) => s.bg(t.selected))).when(step === "wait", (el) => el.opacity(0.4))
+    .tooltip(step === "sure" ? sure : tip)
+    .on_click((_e, cx) => { cx.stop_propagation(); press(cx); })
+    .child(labels[step] ?? labels.ask);
+}
+
+function reread(cx, n, again = false) {
+  cx.spawn(async (cx) => {
+    const unsure = await refresh(n, again);
+    cx.notify();
+    if (unsure && !again) cx.timer.after(2000, (cx) => reread(cx, n, true));
+  });
+}
+
 function notice(view, t, site, n, group, now) {
   const hot = view.hot === n.id;
+  const doing = GITHUB.acting.get(n.id);
+  const buttons = doing ? view.doing?.[n.id] ?? acts(n) : hot ? acts(n) : [];
   const jira = n.type === "Jira";
   const updates = n.updates?.length ?? 0;
   return h_flex().id(`notice-${n.id}`).relative().h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
@@ -159,7 +209,13 @@ function notice(view, t, site, n, group, now) {
     .when(!updates, (el) => el.tooltip(`${n.repo}${number(n)} · ${n.title}`))
     .on_hover((over, cx) => {
       if (over) view.hot = n.id; else if (view.hot === n.id) view.hot = null;
-      if (over) cx.timer.after(REST_MS, (cx) => { if (view.hot === n.id) { view.shown = n.id; cx.notify(); } });
+      if (!over && view.sure?.id === n.id) view.sure = null;
+      if (over) cx.timer.after(REST_MS, (cx) => {
+        if (view.hot !== n.id) return;
+        view.shown = n.id;
+        reread(cx, n);
+        cx.notify();
+      });
       cx.notify();
     })
     .on_click(() => { if (site.go) return site.go(n); open(n.link); read(site, [n]); })
@@ -170,7 +226,8 @@ function notice(view, t, site, n, group, now) {
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
-    .when(group !== "releases", (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
+    .children(buttons.map((b) => actButton(view, t, n, b)))
+    .when(group !== "releases" && !buttons.length, (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
     .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
       .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))

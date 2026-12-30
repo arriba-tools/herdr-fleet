@@ -138,6 +138,13 @@ The GitHub button groups notifications. When there is nothing new, click it to o
 
 Click a notification to open it, or its × to dismiss it; either marks it read, as **mark all read** does for a group. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub. Rest the pointer on a pull request or issue to read above the list its state, size, checks and review, and what others did since you last read it, or else the last thing someone did.
 
+A pull request's row also has buttons for what you can do to it. Each takes a second click to confirm:
+
+- **Approve:** on someone else's open pull request that asks for your review or that you can write to.
+- **Merge:** once GitHub says it can be merged, in the way you last merged there, which the second click names: **Merge?**, **Squash?** or **Rebase?** It doesn't show while any check, required or not, is failing or still running.
+
+Both act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.
+
 Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. It lists other people's comments, status changes and assignments on issues you are assigned, reported or watch, one row per issue, grouped into Needs you, Comments, Moved and Finished. Edits to other fields, such as the sprint or priority, and changes by apps don't count. The list's filters turn off issues that are assigned to you, that you reported or that you only watch, and reach back 1, 3 or 7 days. Rest the pointer on an issue to read all of its updates above the list, with whole comments. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again. Opening or dismissing it also marks its notifications read in Jira, which needs jira-arriba 1.8.0.
 
 Run `github.sh` again if your bar still runs under Fleet too.
@@ -150,7 +157,8 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
 | `hc read` of an agent's terminal | when it finishes or needs you |
 | `gh api notifications` | every minute |
-| `gh api graphql` for the pull requests and issues in the list | when one is new or changes |
+| `gh api graphql` for the pull requests and issues in the list | when one is new or changes, and when the pointer rests on an open pull request |
+| `gh api` to approve or merge a pull request | when you click its button twice |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |

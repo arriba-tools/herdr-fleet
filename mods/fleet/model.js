@@ -480,13 +480,13 @@ export function agentNotices(agents, read = {}) {
 
 const AUTHOR = "author{login __typename}";
 const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText}}`;
-const THREAD = `__typename ... on PullRequest{state isDraft ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText comments(first:10){nodes{bodyText}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
+const THREAD = `__typename ... on PullRequest{state isDraft headRefOid viewerDidAuthor viewerLatestReview{state commit{oid}} viewerLatestReviewRequest{id} mergeStateStatus baseRefName ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText comments(first:10){nodes{bodyText}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
 
 // One GraphQL query for the pull requests and issues of these notifications.
 export function threadsQuery(items) {
   const one = (n, i) => {
     const [owner, name] = n.repo.split("/").map((s) => JSON.stringify(s));
-    return `n${i}:repository(owner:${owner},name:${name}){issueOrPullRequest(number:${n.number}){${THREAD}}}`;
+    return `n${i}:repository(owner:${owner},name:${name}){viewerPermission viewerDefaultMergeMethod issueOrPullRequest(number:${n.number}){${THREAD}}}`;
   };
   return `query{viewer{login} ${items.map(one).join(" ")}}`;
 }
@@ -496,8 +496,23 @@ const CHECKS = { SUCCESS: "passed", FAILURE: "failed", ERROR: "failed", PENDING:
 const DECISIONS = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", REVIEW_REQUIRED: "review required" };
 const BOT_LINES = 4;
 
-// The answer to threadsQuery, as each item's {status, facts, updates, detail}, in order; {} for one
-// that could not be read, null when nothing could. The updates are what others did since you last
+// The commit you could approve: of someone else's open pull request that asks for your review or that
+// you can write to, unless you approved that commit already.
+const canWrite = (permission) => ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
+function approvable(p, permission) {
+  const asked = p.viewerLatestReviewRequest || canWrite(permission);
+  const did = p.viewerLatestReview?.state === "APPROVED" && p.viewerLatestReview.commit?.oid === p.headRefOid;
+  return p.state === "OPEN" && !p.isDraft && !p.viewerDidAuthor && asked && !did ? p.headRefOid ?? null : null;
+}
+
+// How to merge a pull request that you can merge and that passes everything its branch requires.
+function mergeable(p, { viewerPermission, viewerDefaultMergeMethod }) {
+  const ready = p.state === "OPEN" && !p.isDraft && canWrite(viewerPermission) && ["CLEAN", "HAS_HOOKS"].includes(p.mergeStateStatus);
+  return ready ? { head: p.headRefOid, method: viewerDefaultMergeMethod.toLowerCase(), base: p.baseRefName } : null;
+}
+
+// The answer to threadsQuery, as each item's {status, facts, updates, detail, approve, merge, unsure}, in order; {} for
+// one that could not be read, null when nothing could. The updates are what others did since you last
 // read the thread, else the last thing a person did, else its description.
 export function parseThreads(stdout, items) {
   let data;
@@ -527,6 +542,9 @@ export function parseThreads(stdout, items) {
       facts: p.__typename === "PullRequest" ? { added: p.additions, removed: p.deletions, checks: CHECKS[p.commits.nodes[0]?.commit.statusCheckRollup?.state] ?? null, review: state === "open" ? DECISIONS[p.reviewDecision] ?? null : null } : null,
       updates: news.length ? news : [all.find((e) => !e.bot) ?? (opened.by === me ? all[0] : null) ?? opened],
       detail: said ? `${said.by}: ${said.lines[0].slice(0, 200)}` : "",
+      approve: approvable(p, data[`n${i}`].viewerPermission),
+      merge: mergeable(p, data[`n${i}`]),
+      unsure: p.state === "OPEN" && p.mergeStateStatus === "UNKNOWN", // GitHub is still working it out
     };
   });
 }
