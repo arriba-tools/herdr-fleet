@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { parseNotifications } from "./model.js";
+import { parseNotifications, parseThreads, threadsQuery } from "./model.js";
 
 export const GITHUB_EVERY = 60000;
 // turn counts changes, for the bar and the list to follow.
@@ -7,6 +7,30 @@ export const GITHUB = { list: null, at: 0, error: null, refused: null, turn: 0 }
 let started = 0;
 // Threads marked read here, kept out until GitHub's list catches up.
 const read = new Map();
+
+// What each thread holds, by its id and last change.
+const threads = new Map();
+const threadKey = (n) => `${n.id}@${n.at}`;
+const withThreads = (list) => list.map((n) => ({ ...n, ...threads.get(threadKey(n)) }));
+const BATCH = 8;
+
+// Reads the threads not read yet. Large queries are slow, so it asks for a few threads at a time.
+async function readThreads() {
+  const keep = new Set(GITHUB.list.map(threadKey));
+  for (const key of threads.keys()) if (!keep.has(key)) threads.delete(key);
+  const wanted = GITHUB.list.filter((n) => n.number && !threads.has(threadKey(n)));
+  const batches = [];
+  for (let i = 0; i < wanted.length; i += BATCH) batches.push(wanted.slice(i, i + BATCH));
+  await Promise.all(batches.map(async (items) => {
+    // gh fails when one thread can't be read, but still prints the rest.
+    const r = await exec("gh", ["api", "graphql", "-f", `query=${threadsQuery(items)}`], { timeout: 30000 }).catch(() => null);
+    const found = parseThreads(r?.stdout, items);
+    if (!found) return;
+    items.forEach((n, i) => threads.set(threadKey(n), found[i]));
+    GITHUB.list = withThreads(GITHUB.list);
+    GITHUB.turn++;
+  }));
+}
 
 // Unread notifications through gh, which already holds the login.
 export async function readGithub(force = false) {
@@ -17,12 +41,13 @@ export async function readGithub(force = false) {
     const r = await exec("gh", ["api", "notifications?per_page=50"], { timeout: 30000 });
     const list = r.code === 0 ? parseNotifications(r.stdout) : null;
     for (const [id, at] of read) if (Date.now() - at > 10 * 60000) read.delete(id);
-    if (list) Object.assign(GITHUB, { list: list.filter((n) => !read.has(n.id)), at: Date.now(), error: null });
+    if (list) Object.assign(GITHUB, { list: withThreads(list.filter((n) => !read.has(n.id))), at: Date.now(), error: null });
     else GITHUB.error = (r.stderr || r.stdout || "gh failed").trim().split("\n")[0];
   } catch (e) {
     GITHUB.error = String(e?.message ?? e).split("\n")[0];
   }
   GITHUB.turn++;
+  if (GITHUB.list) await readThreads();
   return true;
 }
 

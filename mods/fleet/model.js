@@ -487,10 +487,63 @@ export function parseNotifications(stdout) {
   if (!Array.isArray(j)) return null;
   return j.filter((n) => n?.subject && n?.repository && n.unread !== false).map((n) => {
     const item = { id: String(n.id), type: n.subject.type ?? "", title: n.subject.title ?? "", repo: n.repository.full_name ?? "", url: n.subject.url ?? null,
-      reason: REASONS[n.reason] ?? String(n.reason ?? "").replace(/_/g, " "), at: Date.parse(n.updated_at) || 0 };
+      reason: REASONS[n.reason] ?? String(n.reason ?? "").replace(/_/g, " "), at: Date.parse(n.updated_at) || 0, seen: Date.parse(n.last_read_at) || 0 };
     const number = item.url?.match(/\/(?:pulls|issues)\/(\d+)$/)?.[1] ?? null;
     return { ...item, number, link: notificationLink(item) };
   }).sort((a, b) => b.at - a.at);
+}
+
+const AUTHOR = "author{login __typename}";
+const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText}}`;
+const THREAD = `__typename ... on PullRequest{state isDraft ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText comments(first:10){nodes{bodyText}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
+
+// One GraphQL query for the pull requests and issues of these notifications.
+export function threadsQuery(items) {
+  const one = (n, i) => {
+    const [owner, name] = n.repo.split("/").map((s) => JSON.stringify(s));
+    return `n${i}:repository(owner:${owner},name:${name}){issueOrPullRequest(number:${n.number}){${THREAD}}}`;
+  };
+  return `query{viewer{login} ${items.map(one).join(" ")}}`;
+}
+
+const REVIEWS = { APPROVED: "approved it", CHANGES_REQUESTED: "requested changes", COMMENTED: "reviewed it" };
+const CHECKS = { SUCCESS: "passed", FAILURE: "failed", ERROR: "failed", PENDING: "running", EXPECTED: "running" };
+const DECISIONS = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", REVIEW_REQUIRED: "review required" };
+const BOT_LINES = 4;
+
+// The answer to threadsQuery, as each item's {status, facts, updates, detail}, in order; {} for one
+// that could not be read, null when nothing could. The updates are what others did since you last
+// read the thread, else the last thing a person did, else its description.
+export function parseThreads(stdout, items) {
+  let data;
+  try { data = JSON.parse(String(stdout ?? "")).data; } catch { return null; }
+  if (!data?.viewer) return null;
+  const me = data.viewer.login;
+  return items.map((n, i) => {
+    const p = data[`n${i}`]?.issueOrPullRequest;
+    if (!p) return {};
+    const event = (who, at, kind, ...texts) => {
+      const lines = texts.flatMap((s) => String(s ?? "").split("\n")).map((s) => s.trim()).filter(Boolean);
+      const bot = who?.__typename === "Bot";
+      const cut = bot && lines.length > BOT_LINES;
+      return { by: who?.login ?? "someone", bot, kind, at: Date.parse(at) || 0, lines: cut ? [...lines.slice(0, BOT_LINES), "…"] : lines };
+    };
+    const all = [
+      ...p.comments.nodes.map((c) => event(c.author, c.createdAt, "commented", c.bodyText)),
+      ...(p.reviews?.nodes ?? []).filter((r) => REVIEWS[r.state]).map((r) => event(r.author, r.submittedAt, REVIEWS[r.state], r.bodyText, ...r.comments.nodes.map((c) => c.bodyText))),
+      ...(p.mergedAt ? [event(p.mergedBy, p.mergedAt, "merged it")] : []),
+    ].filter((e) => e.by !== me).sort((a, b) => b.at - a.at);
+    const news = all.filter((e) => e.at > n.seen);
+    const said = news.find((e) => e.lines.length);
+    const state = p.state === "OPEN" && p.isDraft ? "draft" : p.state.toLowerCase();
+    const opened = event(p.author, p.createdAt, "opened it", p.bodyText);
+    return {
+      status: { name: state[0].toUpperCase() + state.slice(1), state: p.__typename === "Issue" && state === "closed" ? "merged" : state },
+      facts: p.__typename === "PullRequest" ? { added: p.additions, removed: p.deletions, checks: CHECKS[p.commits.nodes[0]?.commit.statusCheckRollup?.state] ?? null, review: state === "open" ? DECISIONS[p.reviewDecision] ?? null : null } : null,
+      updates: news.length ? news : [all.find((e) => !e.bot) ?? (opened.by === me ? all[0] : null) ?? opened],
+      detail: said ? `${said.by}: ${said.lines[0].slice(0, 200)}` : "",
+    };
+  });
 }
 
 export const JIRA_ROLES = ["assigned", "reported", "watching"];
@@ -558,7 +611,7 @@ export function visits(updates) {
   return list.map(({ by, at, kinds, comments }) => ({ by, at, kinds, comments }));
 }
 
-export const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => [...w][0]).filter((_c, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase();
+export const initials = (name) => name.split(/[\s_-]+/).filter(Boolean).map((w) => [...w][0]).filter((_c, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase();
 
 // What the filters leave in. What needs you always shows.
 export const jiraShown = (list, view, now) => list.filter((n) => now - n.at < view.days * 86400000 && (n.loud || !view.off.includes(n.role)));

@@ -14,6 +14,8 @@ const LIST_SHARE = 0.75; // of the bar's width
 const REST_MS = 200;
 const LEAVE_MS = 300;
 const JIRA_BLUE = "#2684FF";
+const GREEN = "#3fb950", RED = "#f85149", PURPLE = "#a371f7"; // as GitHub colors them
+const STATES = { open: GREEN, merged: PURPLE, closed: RED };
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
 
 // Each has a button in the bar and a list of its own.
@@ -27,6 +29,7 @@ const folded = () => shared("fleet.githubFolded") ?? ["releases"];
 const place = (n) => (n.type === "Jira" ? n.repo : n.repo.split("/").pop());
 const number = (n) => (n.number ? `#${n.number}` : "");
 const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
+const stateColor = (t, { state, done }) => (state ? STATES[state] ?? t.muted : done ? t.done : t.foreground);
 const glyph = (n) => svg(`mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
 const read = (cx, site, items) => { cx.spawn(async (cx) => { await site.read(items); cx.notify(); }); cx.notify(); };
 
@@ -105,14 +108,14 @@ function notice(view, t, site, n, group, now) {
   const updates = n.updates?.length ?? 0;
   return h_flex().id(`notice-${n.id}`).h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
     .when(updates > 0 && view.shown === n.id, (el) => el.bg(t.selected))
-    .when(!jira, (el) => el.tooltip(`${n.repo}${number(n)} · ${n.title}`))
+    .when(!updates, (el) => el.tooltip(`${n.repo}${number(n)} · ${n.title}`))
     .on_hover((over, cx) => {
       if (over) view.hot = n.id; else if (view.hot === n.id) view.hot = null;
       if (over) cx.timer.after(REST_MS, (cx) => { if (view.hot === n.id) { view.shown = n.id; cx.notify(); } });
       cx.notify();
     })
     .on_click((_e, cx) => { open(n.link); read(cx, site, [n]); })
-    .child(glyph(n).text_color(jira ? JIRA_BLUE : color(t, group)))
+    .child(glyph(n).text_color(jira ? JIRA_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
     .when(!jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
     .child(h_flex().flex_1().min_w(0).gap(5)
@@ -135,16 +138,26 @@ function quote(t, lines) {
       : div().w_full().child(line))));
 }
 
-// The updates of the issue the pointer last rested on. They go above the rows: the list grows upward
+// A pull request's size, checks and review.
+function facts(t, { added, removed, checks, review }) {
+  const colors = { passed: GREEN, failed: RED, approved: GREEN, "changes requested": RED };
+  return h_flex().flex_none().gap(10).text_size(11.5).text_color(t.muted)
+    .child(h_flex().gap(5).child(div().text_color(GREEN).child(`+${added}`)).child(div().text_color(RED).child(`−${removed}`)))
+    .when(Boolean(checks), (el) => el.child(div().text_color(colors[checks] ?? t.muted).child(`checks ${checks}`)))
+    .when(Boolean(review), (el) => el.child(div().text_color(colors[review] ?? t.muted).child(review)));
+}
+
+// The updates of the item the pointer last rested on. They go above the rows: the list grows upward
 // from the bar, so there they move no row under the pointer.
-function issueUpdates(t, n, now) {
+function summary(t, n, now) {
   const id = `updates-${n.id}`;
   return div().relative().flex_none().border_b(1).border_color(t.border)
     .child(v_flex().id(id).max_h(Math.min(UPDATES_H, props().height - LIST_H)).px(14).py(12).gap(12).overflow_y_scroll()
       .child(h_flex().w_full().flex_none().items_start().gap(10)
         .child(div().flex_1().min_w(0).text_size(14).font_semibold().child(n.title))
-        .child(div().flex_none().pt(2).text_color(t.dim).child(n.repo))
-        .child(div().flex_none().mt(1).px(7).py(1).rounded(5).text_size(11).font_medium().bg(t.selected).text_color(n.status.done ? t.done : t.foreground).child(n.status.name)))
+        .child(div().flex_none().pt(2).text_color(t.dim).child([place(n), number(n)].filter(Boolean).join(" ")))
+        .child(div().flex_none().mt(1).px(7).py(1).rounded(5).text_size(11).font_medium().bg(t.selected).text_color(stateColor(t, n.status)).child(n.status.name)))
+      .when(Boolean(n.facts), (el) => el.child(facts(t, n.facts)))
       .children(visits(n.updates).map((v) => h_flex().w_full().flex_none().items_start().gap(9)
         .child(h_flex().size(24).flex_none().items_center().justify_center().rounded_full().bg(t.selected).text_size(10).font_semibold().text_color(t.muted).child(initials(v.by)))
         .child(v_flex().flex_1().min_w(0).pt(3).gap(7)
@@ -176,11 +189,11 @@ export function noticeList(view, t) {
   const now = Date.now();
   const shut = folded();
   const site = SITES[props().notices];
+  const filters = props().notices === "jira";
   const all = site.list() ?? [];
   const many = all.length >= 50 ? "+" : ""; // 50 are read at most
   const updates = all.reduce((sum, n) => sum + (n.updates?.length ?? 0), 0);
-  const total = updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : `${all.length}${many} new`;
-  const filters = props().notices === "jira";
+  const total = filters && updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : `${all.length}${many} new`;
   const shown = all.find((n) => n.id === view.shown && n.updates?.length);
   const groups = groupNotifications(all);
   const link = (id, label, tip, act) => div().id(id).flex_none().px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
@@ -202,7 +215,7 @@ export function noticeList(view, t) {
       .children(problem(t, site))
       .child(div().flex_1())
       .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); closeList(); })))
-    .when(Boolean(shown), (el) => el.child(issueUpdates(t, shown, now)))
+    .when(Boolean(shown), (el) => el.child(summary(t, shown, now)))
     .child(div().relative().child(v_flex().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).p(5).overflow_y_scroll()
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))])))

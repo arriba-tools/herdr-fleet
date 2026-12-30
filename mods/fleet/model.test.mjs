@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -347,6 +347,28 @@ test("parseNotifications reads gh's list, newest first, with each page's link", 
   assert.deepEqual(list.map((n) => n.number), ["12", null, "7", null]);
   assert.equal(notificationLink({ repo: "o/r", type: "Commit", url: "https://api.github.com/repos/o/r/commits/abc" }), "https://github.com/o/r/commit/abc");
   assert.equal(parseNotifications("gh: not logged in"), null);
+});
+
+test("parseThreads gives each thread's state and what others did since you read it", () => {
+  const who = (login, type = "User") => ({ login, __typename: type });
+  const comment = (login, at, text, type) => ({ author: who(login, type), createdAt: at, bodyText: text });
+  const pull = (extra) => ({ __typename: "PullRequest", state: "OPEN", isDraft: false, author: who("ann"), createdAt: "2026-12-01T00:00:00Z", bodyText: "Why\n\nHow", mergedAt: null, mergedBy: null, reviewDecision: "REVIEW_REQUIRED", additions: 3, deletions: 1,
+    comments: { nodes: [] }, reviews: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }, ...extra });
+  const items = [1, 2, 3, 4, 5].map((i) => ({ repo: "o/r", number: String(i), seen: Date.parse("2026-12-10T00:00:00Z") }));
+  assert.match(threadsQuery(items), /n4:repository\(owner:"o",name:"r"\)\{issueOrPullRequest\(number:5\)/);
+  const old = "2026-12-05T00:00:00Z", fresh = "2026-12-11T00:00:00Z";
+  const [a, b, c, d, e] = parseThreads(JSON.stringify({ data: { viewer: { login: "me" },
+    n0: { issueOrPullRequest: pull({ comments: { nodes: [comment("bob", old, "old"), comment("me", fresh, "mine"), comment("bob", fresh, "one\ntwo")] }, reviews: { nodes: [{ author: who("cat"), submittedAt: "2026-12-12T00:00:00Z", state: "APPROVED", bodyText: "", comments: { nodes: [{ bodyText: "nit" }] } }] } }) },
+    n1: { issueOrPullRequest: pull({ state: "MERGED", mergedAt: old, mergedBy: who("ann"), comments: { nodes: [comment("ci", "2026-12-06T00:00:00Z", "report", "Bot")] } }) },
+    n2: { issueOrPullRequest: pull({ isDraft: true, comments: { nodes: [comment("ci", old, "report", "Bot")] } }) },
+    n3: { issueOrPullRequest: { __typename: "Issue", state: "CLOSED", author: who("me"), createdAt: old, bodyText: "x", comments: { nodes: [comment("ci", fresh, "1\n2\n3\n4\n5", "Bot")] } } }, n4: null } }), items);
+  assert.deepEqual([a.status, a.facts, a.detail], [{ name: "Open", state: "open" }, { added: 3, removed: 1, checks: "failed", review: "review required" }, "cat: nit"]);
+  assert.deepEqual(a.updates.map((u) => [u.by, u.kind, u.lines]), [["cat", "approved it", ["nit"]], ["bob", "commented", ["one", "two"]]]);
+  assert.deepEqual([b.status.name, b.facts.review, b.detail, b.updates.map((u) => [u.by, u.kind])], ["Merged", null, "", [["ann", "merged it"]]]);
+  assert.deepEqual([c.status.name, c.updates.map((u) => [u.by, u.kind, u.lines])], ["Draft", [["ann", "opened it", ["Why", "How"]]]]);
+  assert.deepEqual([d.status, d.facts, d.updates[0].lines], [{ name: "Closed", state: "merged" }, null, ["1", "2", "3", "4", "…"]]);
+  assert.deepEqual(e, {});
+  assert.equal(parseThreads("gh: no", items), null);
 });
 
 test("visits joins what one person did at about the same time", () => {
