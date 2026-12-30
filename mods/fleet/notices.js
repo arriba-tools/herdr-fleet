@@ -9,6 +9,7 @@ const ROW_H = 28;
 const HEAD_H = 38;
 const FILTER_H = 32;
 const LIST_H = 460;
+const UPDATES_H = 260;
 const LIST_SHARE = 0.75; // of the bar's width
 const REST_MS = 200;
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
@@ -39,8 +40,9 @@ function openList(id, bar, button) {
   const zoom = settings().zoom || 1;
   const across = bar ? bar.width / zoom : 960;
   const width = Math.max(Math.min(560, across - 16), across * LIST_SHARE);
-  const at = bar && button ? { x: Math.max(bar.x + 8 * zoom, Math.min(button.x, bar.x + bar.width - (width + 8) * zoom)), y: bar.y - (LIST_H + 6) * zoom } : "pointer";
-  openOverlay({ mod: "fleet", kind: "popup", frame: "none", width, height: LIST_H, at, props: { notices: id } });
+  const height = Math.max(LIST_H + 80, Math.min(LIST_H + UPDATES_H, bar ? bar.y / zoom - 12 : Infinity));
+  const at = bar && button ? { x: Math.max(bar.x + 8 * zoom, Math.min(button.x, bar.x + bar.width - (width + 8) * zoom)), y: bar.y - (height + 6) * zoom } : "pointer";
+  openOverlay({ mod: "fleet", kind: "popup", frame: "none", width, height, at, props: { notices: id, height } });
 }
 
 // One site: how many unread notifications each group has, and the newest that matters most.
@@ -74,15 +76,12 @@ export function noticeBar(view, t) {
     .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")));
 }
 
-// An issue's updates open once the pointer rests on its row and stay until it rests on another,
-// since the rows above move as they open.
 function notice(view, t, site, n, group, now) {
   const hot = view.hot === n.id;
   const jira = n.type === "Jira";
-  const updates = n.updates ?? [];
-  const shown = view.shown === n.id && updates.length > 0;
-  const keyW = jira ? 74 : 110;
-  return v_flex().id(`notice-${n.id}`).flex_none().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+  const updates = n.updates?.length ?? 0;
+  return h_flex().id(`notice-${n.id}`).h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+    .when(updates > 0 && view.shown === n.id, (el) => el.bg(t.selected))
     .when(!jira, (el) => el.tooltip(`${n.repo} · ${n.title}`))
     .on_hover((over, cx) => {
       if (over) view.hot = n.id; else if (view.hot === n.id) view.hot = null;
@@ -90,21 +89,29 @@ function notice(view, t, site, n, group, now) {
       cx.notify();
     })
     .on_click((_e, cx) => { open(n.link); read(cx, site, [n]); })
-    .child(h_flex().h(ROW_H).pl(24).pr(8).gap(8).items_center()
-      .child(glyph(n).text_color(color(t, group)))
-      .child(div().w(keyW).flex_none().truncate().text_color(t.muted).child(place(n)))
-      .child(h_flex().flex_1().min_w(0).gap(5)
-        .child(div().min_w(0).when(Boolean(n.detail) && !shown, (el) => el.max_w(300)).truncate().child(n.title))
-        .when(Boolean(n.detail) && !shown, (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
-      .when(group !== "releases", (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
-      .when(updates.length > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates.length - 1}`)))
-      .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
-        .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
-          .tooltip("Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
-          .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now))))
-    .when(shown, (el) => el.child(v_flex().pl(24 + 13 + 8 + keyW + 8).pr(16).pb(8).gap(8).text_size(12).text_color(t.muted)
-      .children(updates.map((u) => v_flex().w_full().gap(3).child(div().text_color(t.dim).child(`${u.by} · ${u.kind} · ${age(u.at, now)}`))
-        .children(u.lines.map((line) => div().w_full().child(line)))))));
+    .child(glyph(n).text_color(color(t, group)))
+    .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
+    .child(h_flex().flex_1().min_w(0).gap(5)
+      .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
+      .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
+    .when(group !== "releases", (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
+    .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
+    .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
+      .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
+        .tooltip("Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
+        .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
+}
+
+// The updates of the issue the pointer last rested on. They go above the rows: the list grows upward
+// from the bar, so there they move no row under the pointer.
+function issueUpdates(t, n, now) {
+  const id = `updates-${n.id}`;
+  return div().relative().flex_none().border_b(1).border_color(t.border)
+    .child(v_flex().id(id).max_h(Math.min(UPDATES_H, props().height - LIST_H)).px(14).py(10).gap(8).text_size(12).text_color(t.muted).overflow_y_scroll()
+      .child(div().w_full().flex_none().text_size(12.5).font_medium().text_color(t.foreground).child(`${n.repo} · ${n.title}`))
+      .children(n.updates.map((u) => v_flex().w_full().flex_none().gap(3).child(div().text_color(t.dim).child(`${u.by} · ${u.kind} · ${age(u.at, now)}`))
+        .children(u.lines.map((line) => div().w_full().child(line))))))
+    .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 
 // Whose issues to list, each with its count, and how many days back.
@@ -132,6 +139,7 @@ export function noticeList(view, t) {
   const updates = all.reduce((sum, n) => sum + (n.updates?.length ?? 0), 0);
   const total = updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : `${all.length}${many} new`;
   const filters = props().notices === "jira";
+  const shown = all.find((n) => n.id === view.shown && n.updates?.length);
   const groups = groupNotifications(all);
   const link = (id, label, tip, act) => div().id(id).flex_none().px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
     .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(label);
@@ -152,9 +160,10 @@ export function noticeList(view, t) {
       .child(div().flex_1())
       .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); close(); })))
     .when(filters, (el) => el.child(jiraFilters(t)))
+    .when(Boolean(shown), (el) => el.child(issueUpdates(t, shown, now)))
     .child(div().relative().child(v_flex().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).p(5).overflow_y_scroll()
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))])))
       .child(Scrollbar.vertical("notices-scroll").absolute().inset_0()));
-  return v_flex().w_full().h(LIST_H).child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
+  return v_flex().size_full().child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
 }
