@@ -2,7 +2,7 @@
 
 [Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents, Fly sprites and EC2 instances, a sidebar of agents by status with Claude usage, and a GitHub notifications bar.
 
-![Agents by status and Claude usage in the sidebar, machine cards and sprites in Fleet, GitHub notifications along the bottom](docs/screenshot.png)
+![Agents by status and Claude usage in the sidebar, machine cards and sprites in Fleet, GitHub notifications under the terminals](docs/screenshot.png)
 
 ## Install
 
@@ -104,7 +104,16 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 
 ## GitHub bar
 
-`github.sh` adds your unread GitHub notifications along the bottom of the `main-fleet` work area. The row steps every 5 seconds and holds while hovered. Review requests, mentions, assignments and security alerts are red. Click one to open it, or its × to dismiss it; either marks it read, which needs `gh auth refresh -h github.com -s notifications`.
+`github.sh` adds a bar under the terminals of `main-fleet` with your unread GitHub notifications: how many each group has, then the newest that matters most. Click it for the list:
+
+- **Needs you:** review requests, mentions, assignments and security alerts, in red.
+- **Yours:** your own threads and CI runs.
+- **Following:** the rest, except releases.
+- **Releases:** folded until you click the group, as any group can be.
+
+Click a notification to open it, or its × to dismiss it; either marks it read, as **mark all read** does for a group. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50.
+
+Run `github.sh` again if your bar still runs under Fleet too.
 
 ## What it runs
 

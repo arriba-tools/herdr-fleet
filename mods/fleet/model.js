@@ -490,3 +490,19 @@ export function parseNotifications(stdout) {
     return { ...item, link: notificationLink(item) };
   }).sort((a, b) => b.at - a.at);
 }
+
+const LOUD = new Set(["review requested", "mentioned", "team mentioned", "assigned", "approval requested", "security alert"]);
+const NOTICES = [
+  { id: "needs", label: "Needs you", brief: ["needs you", "need you"], has: (n) => LOUD.has(n.reason) },
+  { id: "releases", label: "Releases", brief: ["release", "releases"], has: (n) => n.type === "Release" },
+  { id: "yours", label: "Yours", brief: ["yours", "yours"], has: (n) => n.reason === "your thread" || n.reason === "CI" },
+  { id: "following", label: "Following", brief: ["following", "following"], has: () => true },
+];
+
+// Notifications in the groups that have any: what needs you, yours, what you follow, then releases.
+export function groupNotifications(list) {
+  const groups = NOTICES.map((g) => ({ ...g, items: [] }));
+  for (const n of list) groups.find((g) => g.has(n)).items.push(n);
+  return ["needs", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
+    .map(({ id, label, brief, items }) => ({ id, label, items, brief: `${items.length} ${brief[items.length === 1 ? 0 : 1]}` }));
+}

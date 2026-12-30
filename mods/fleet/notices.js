@@ -1,0 +1,99 @@
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { closeOverlay, exec, openOverlay, props, setShared, settings, shared } from "herdr";
+import { GITHUB, markAllRead, markRead } from "./github.js";
+import { age, groupNotifications } from "./model.js";
+
+const ROW_H = 28;
+const HEAD_H = 38;
+const LIST_H = 460;
+const LIST_W = 720;
+const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion" };
+
+const open = (url) => exec("open", [url]).catch(() => {});
+const folded = () => shared("fleet.githubFolded") ?? ["releases"];
+const count = () => (GITHUB.list.length >= 50 ? "50+" : String(GITHUB.list.length)); // gh reads 50 at most
+const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
+const glyph = (n) => svg(`mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
+const read = (cx, ids) => { cx.spawn(async (cx) => { await markAllRead(ids); cx.notify(); }); cx.notify(); };
+
+const refused = () => GITHUB.refused && (GITHUB.refused.startsWith("gh auth")
+  ? { text: "can't mark read: gh needs the notifications scope", tip: `Run: ${GITHUB.refused}` }
+  : { text: "can't mark read", tip: `GitHub refused: ${GITHUB.refused}` });
+
+const refusal = (t) => (refused() ? [div().id("gh-refused").flex_none().text_size(11).text_color(t.blocked).tooltip(refused().tip).child(refused().text)] : []);
+
+// Opens above the bar, whose box its last press gave.
+function openList(box, groups) {
+  const shut = folded();
+  const rows = groups.reduce((n, g) => n + 1 + (shut.includes(g.id) ? 0 : g.items.length), 0);
+  const height = Math.min(Math.max(HEAD_H + 10 + rows * ROW_H, 200), LIST_H);
+  const zoom = settings().zoom || 1;
+  const at = box ? { x: box.x + 8, y: box.y - height * zoom - 6 } : "pointer";
+  openOverlay({ mod: "fleet", kind: "popup", width: box ? Math.min(LIST_W, box.width / zoom - 16) : LIST_W, height, at, props: { notices: true } });
+}
+
+// The GitHub bar: how many unread notifications each group has, and the newest that matters most.
+export function githubBar(view, t) {
+  const groups = groupNotifications(GITHUB.list ?? []);
+  const top = groups[0]?.items[0];
+  const status = !GITHUB.list ? (GITHUB.error ? `gh: ${GITHUB.error}` : "Reading GitHub…") : "No unread notifications";
+  return h_flex().id("github").size_full().pl(10).pr(8).gap(8).items_center().bg(t.background).border_t(1).border_color(t.border)
+    .text_size(12).text_color(t.foreground)
+    .on_mouse_down("left", (e) => { view.box = e.bounds ?? null; })
+    .child(h_flex().id("gh-site").size(24).flex_none().items_center().justify_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip(GITHUB.error ? `gh: ${GITHUB.error}` : "Open GitHub notifications").on_click(() => open("https://github.com/notifications"))
+      .child(svg("icons/gh.svg").size(14).flex_none().text_color(t.foreground)))
+    .children(refusal(t))
+    .when(!top, (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(status)))
+    .when(Boolean(top), (el) => el.child(h_flex().id("gh-list").flex_1().min_w(0).h(24).px(6).gap(10).items_center().rounded(6)
+      .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("List them").on_click(() => openList(view.box, groups))
+      .children(groups.map((g) => div().flex_none().text_color(color(t, g.id)).child(g.brief)))
+      .child(div().w(1).h(14).flex_none().bg(t.border))
+      .child(glyph(top).text_color(color(t, groups[0].id)))
+      .child(div().flex_none().text_color(t.dim).child(top.repo.split("/").pop()))
+      .child(div().flex_1().min_w(0).truncate().child(top.title))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(`${top.reason} · ${age(top.at, Date.now())}`))));
+}
+
+function notice(view, t, n, group, now) {
+  const hot = view.hot === n.id;
+  return h_flex().id(`gh-${n.id}`).h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+    .tooltip(`${n.repo} · ${n.title}`)
+    .on_hover((over, cx) => { if (over) view.hot = n.id; else if (hot) view.hot = null; cx.notify(); })
+    .on_click((_e, cx) => { open(n.link); read(cx, [n.id]); })
+    .child(glyph(n).text_color(color(t, group)))
+    .child(div().w(110).flex_none().truncate().text_color(t.muted).child(n.repo.split("/").pop()))
+    .child(div().flex_1().min_w(0).truncate().child(n.title))
+    .when(group !== "releases", (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(n.reason)))
+    .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
+      .child(hot ? h_flex().id(`gh-read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
+        .tooltip("Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, [n.id]); })
+        .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
+}
+
+// The list the bar opens. Opening a notification or dismissing it marks it read.
+export function githubList(view, t) {
+  const now = Date.now();
+  const shut = folded();
+  const groups = groupNotifications(GITHUB.list ?? []);
+  const link = (id, label, tip, act) => div().id(id).flex_none().px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+    .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(label);
+  const heading = (g) => h_flex().id(`gh-group-${g.id}`).h(ROW_H).flex_none().px(8).gap(6).items_center().rounded(6).text_size(11.5).cursor_pointer()
+    .on_click((_e, cx) => { setShared("fleet.githubFolded", shut.includes(g.id) ? shut.filter((id) => id !== g.id) : [...shut, g.id]); cx.notify(); })
+    .child(svg(`mods/workspace-chrome/chevron-${shut.includes(g.id) ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim))
+    .child(div().font_medium().text_color(g.id === "needs" ? t.blocked : t.muted).child(g.label))
+    .child(div().text_color(t.dim).child(String(g.items.length)))
+    .child(div().flex_1())
+    .child(link(`gh-clear-${g.id}`, "mark all read", `Mark these ${g.items.length} read on GitHub`, (cx) => read(cx, g.items.map((n) => n.id))));
+  return v_flex().id("notices").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
+    .child(h_flex().h(HEAD_H).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(div().font_semibold().child("GitHub"))
+      .child(div().text_size(11.5).text_color(t.dim).child(GITHUB.list ? `${count()} unread` : ""))
+      .children(refusal(t))
+      .child(div().flex_1())
+      .child(link("gh-open", "open GitHub", "Open GitHub notifications", () => { open("https://github.com/notifications"); closeOverlay(props().overlay); })))
+    .child(div().id("notices-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(v_flex().p(5)
+      .when(!groups.length, (el) => el.child(div().p(8).text_color(t.dim).child("No unread notifications")))
+      .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, n, g.id, now)))]))));
+}

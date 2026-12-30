@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -346,4 +346,13 @@ test("parseNotifications reads gh's list, newest first, with each page's link", 
   ]);
   assert.equal(notificationLink({ repo: "o/r", type: "Commit", url: "https://api.github.com/repos/o/r/commits/abc" }), "https://github.com/o/r/commit/abc");
   assert.equal(parseNotifications("gh: not logged in"), null);
+});
+
+test("groupNotifications puts what needs you first and releases last, leaving out empty groups", () => {
+  const n = (id, reason, type = "PullRequest") => ({ id, reason, type });
+  const groups = groupNotifications([n(1, "watching", "Release"), n(2, "commented"), n(3, "mentioned"), n(4, "your thread"), n(5, "review requested"), n(6, "mentioned", "Release"), n(7, "CI", "CheckSuite")]);
+  assert.deepEqual(groups.map((g) => [g.id, g.items.map((x) => x.id)]), [["needs", [3, 5, 6]], ["yours", [4, 7]], ["following", [2]], ["releases", [1]]]);
+  assert.deepEqual(groups.map((g) => g.brief), ["3 need you", "2 yours", "1 following", "1 release"]);
+  assert.deepEqual(groupNotifications([n(1, "mentioned")]).map((g) => g.brief), ["1 needs you"]);
+  assert.deepEqual(groupNotifications([]), []);
 });

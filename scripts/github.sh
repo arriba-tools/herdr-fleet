@@ -1,23 +1,24 @@
 #!/bin/sh
-# Puts Fleet's GitHub bar, your unread notifications, along the bottom of the layout's work area, level
-# with the sidebar's footer. --undo takes it out.
+# Puts Fleet's GitHub bar, your unread notifications, under the layout's terminals, level with the
+# sidebar's footer. --undo takes it out.
 set -eu
-APP="$HOME/.config/herdr-app"
+APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 undo=false
 [ "${1:-}" = "--undo" ] && { undo=true; shift; }
 name=${1:-main-fleet}
 layout="$APP/layouts/$name.json"
 [ -f "$layout" ] || { echo "no layout $name: run scripts/dock.sh first" >&2; exit 1; }
-jq -e '.. | objects | select(.id? == "work" and .children?)' "$layout" >/dev/null \
-  || { echo "$name has no work column" >&2; exit 1; }
+jq -e '.. | objects | select(.id? == "sheet") | .children | any(.id? == "main" or .id? == "center")' "$layout" >/dev/null \
+  || { echo "$name has no main block in its sheet" >&2; exit 1; }
 command -v gh >/dev/null || echo "gh is not on PATH; the bar will say so until it is" >&2
 
 bar='{"id":"github","type":"block","size":{"px":32},"content":{"mod":"fleet","props":{"github":true}}}'
-work='(.. | objects | select(.id? == "work") | .children)'
-if $undo; then
-  jq "$work |= map(select(.id? != \"github\")) | (.. | objects | select(.id? == \"work-bottom\")) |= del(.hidden)" "$layout" > "$layout.next"
-else
-  jq --argjson bar "$bar" "$work |= map(select(.id? != \"github\")) + [\$bar] | (.. | objects | select(.id? == \"work-bottom\") | .hidden) = true" "$layout" > "$layout.next"
-fi
+jq --argjson bar "$bar" --argjson undo "$undo" '
+  def without: map(select(.id? != "github"));
+  walk(if type != "object" or (has("children") | not) then .
+    elif .id? == "work" then .children |= (without | map(if .id? == "work-bottom" then (if $undo then del(.hidden) else .hidden = true end) else . end))
+    elif .id? == "sheet" then .children |= (map(if .id? == "center" then .children | without | .[] else . end)
+      | map(if .id? == "main" and ($undo | not) then {id: "center", type: "column", resizable: false, children: [., $bar]} else . end))
+    else . end)' "$layout" > "$layout.next"
 mv "$layout.next" "$layout"
-$undo && echo "$name has no GitHub bar" || echo "$name shows GitHub notifications along the bottom"
+$undo && echo "$name has no GitHub bar" || echo "$name shows GitHub notifications under its terminals"
