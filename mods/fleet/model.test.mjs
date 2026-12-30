@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },

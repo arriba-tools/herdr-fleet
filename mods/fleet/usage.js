@@ -1,5 +1,6 @@
 import { exec } from "herdr";
-import { parseUsage, base64 } from "./model.js";
+import { base64 } from "./base64.js";
+import { parseUsage } from "./model.js";
 
 // Runs on each machine under python3 (or python). It adds up the tokens in Claude Code's
 // transcripts for the last 8 days, reading only what each file gained since its last run (its place
