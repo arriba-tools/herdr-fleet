@@ -123,7 +123,7 @@ function jiraFilters(t) {
     .on_click((_e, cx) => { act(); cx.notify(); }).child(label);
   const tips = { assigned: "Issues assigned to you", reported: "Issues you reported, assigned to someone else", watching: "Issues you only watch" };
   const count = (role) => (JIRA.list ?? []).filter((n) => n.role === role).length;
-  return h_flex().h(FILTER_H).flex_none().px(10).gap(4).items_center().border_b(1).border_color(t.border)
+  return h_flex().h(FILTER_H).flex_none().px(10).gap(4).items_center().border_t(1).border_color(t.border)
     .children(JIRA_ROLES.map((role) => chip(role, `${role[0].toUpperCase()}${role.slice(1)} ${count(role)}`, !off.includes(role), `${tips[role]}. What needs you always shows.`,
       () => setView({ off: off.includes(role) ? off.filter((r) => r !== role) : [...off, role] }))))
     .child(div().flex_1())
@@ -160,11 +160,11 @@ export function noticeList(view, t) {
       .children(problem(t, site))
       .child(div().flex_1())
       .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); close(); })))
-    .when(filters, (el) => el.child(jiraFilters(t)))
     .when(Boolean(shown), (el) => el.child(issueUpdates(t, shown, now)))
     .child(div().relative().child(v_flex().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).p(5).overflow_y_scroll()
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))])))
-      .child(Scrollbar.vertical("notices-scroll").absolute().inset_0()));
+      .child(Scrollbar.vertical("notices-scroll").absolute().inset_0()))
+    .when(filters, (el) => el.child(jiraFilters(t)));
   return v_flex().w_full().h(props().height).child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
 }
