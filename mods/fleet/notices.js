@@ -12,6 +12,7 @@ const LIST_H = 460;
 const UPDATES_H = 260;
 const LIST_SHARE = 0.75; // of the bar's width
 const REST_MS = 200;
+const LEAVE_MS = 300;
 const JIRA_BLUE = "#2684FF";
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
 
@@ -35,15 +36,34 @@ function problem(t, site) {
   return text ? [div().id(`problem-${site.name}`).min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(tip).child(text)] : [];
 }
 
+// The open list, and what the pointer is over: a button or the list. Every copy of this mod shares it.
+const OPEN = { overlay: null, site: null, over: null };
+
+function closeList() {
+  if (OPEN.overlay) closeOverlay(OPEN.overlay);
+  OPEN.overlay = OPEN.site = null;
+}
+
+// Runs `rested` once the pointer has rested on `place`, and closes the list once it is over neither.
+function track(place, cx, over, rested) {
+  if (over) OPEN.over = place; else if (OPEN.over === place) OPEN.over = null;
+  if (!over) cx.timer.after(LEAVE_MS, () => { if (!OPEN.over) closeList(); });
+  else if (rested) cx.timer.after(REST_MS, () => { if (OPEN.over === place) rested(); });
+}
+
 // Opens above the bar, over the button. The overlay is as tall as the list can get, with the list at
-// its foot, so the list stays by the bar as it grows and shrinks.
+// its foot, so the list stays by the bar as it grows and shrinks. A window, unlike a popup, leaves
+// the keyboard with the terminal.
 function openList(id, bar, button) {
+  if (OPEN.site === id) return;
+  closeList();
   const zoom = settings().zoom || 1;
   const across = bar ? bar.width / zoom : 960;
   const width = Math.max(Math.min(560, across - 16), across * LIST_SHARE);
   const height = Math.max(LIST_H + 80, Math.min(LIST_H + UPDATES_H, bar ? bar.y / zoom - 12 : Infinity));
   const at = bar && button ? { x: Math.max(bar.x + 8 * zoom, Math.min(button.x, bar.x + bar.width - (width + 8) * zoom)), y: bar.y - (height + 6) * zoom } : "pointer";
-  openOverlay({ mod: "fleet", kind: "popup", frame: "none", width, height, at, props: { notices: id, height } });
+  OPEN.site = id;
+  OPEN.overlay = openOverlay({ mod: "fleet", kind: "window", frame: "none", width, height, at, props: { notices: id, height } });
 }
 
 // One site: how many unread notifications each group has, and the newest that matters most.
@@ -55,8 +75,9 @@ function siteButton(view, t, id) {
   const lists = Boolean(top) || (id === "jira" && Boolean(list)); // Jira's list also holds its filters
   return h_flex().id(`bar-${id}`).min_w(0).h(24).px(6).gap(10).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
     .when(Boolean(top), (el) => el.flex_1())
-    .tooltip(lists ? `List what's new in ${site.name}` : `Open ${site.name}`)
-    .on_mouse_down("left", (e) => { view.button = e.bounds ?? null; })
+    .when(!lists, (el) => el.tooltip(`Open ${site.name}`))
+    .on_mouse_move((e) => { view.button = e.bounds; })
+    .on_hover((over, cx) => track(id, cx, over, () => { if (lists) openList(id, view.bar, view.button); }))
     .on_click(() => (lists ? openList(id, view.bar, view.button) : open(site.url())))
     .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
@@ -72,7 +93,7 @@ export function noticeBar(view, t) {
   const jira = Boolean(JIRA.list || JIRA.error); // neither without jira-arriba
   return h_flex().id("notice-bar").size_full().px(6).gap(6).items_center().bg(t.background).border_t(1).border_color(t.border)
     .text_size(12).text_color(t.foreground)
-    .on_mouse_down("left", (e) => { view.bar = e.bounds ?? null; })
+    .on_mouse_move((e) => { view.bar = e.bounds; })
     .child(siteButton(view, t, "github"))
     .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")));
 }
@@ -130,7 +151,7 @@ function jiraFilters(t) {
     .children(JIRA_SPANS.map((n) => chip(`${n}d`, `${n}d`, n === days, `Changes in the last ${n === 1 ? "day" : `${n} days`}`, () => setView({ days: n }))));
 }
 
-// The list a button opens. Opening a notification or dismissing it marks it read.
+// The list of one site. Opening a notification or dismissing it marks it read.
 export function noticeList(view, t) {
   const now = Date.now();
   const shut = folded();
@@ -151,20 +172,21 @@ export function noticeList(view, t) {
     .child(div().text_color(t.dim).child(String(g.items.length)))
     .child(div().flex_1())
     .child(link(`clear-${g.id}`, "mark all read", `Mark these ${g.items.length} read`, (cx) => read(cx, site, g.items)));
-  const close = () => closeOverlay(props().overlay);
   const list = v_flex().id("notices").w_full().flex_none().overflow_hidden()
+    .on_hover((over, cx) => track("list", cx, over))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // a press would drag the window
     .rounded(10).border_1().border_color(t.border).shadow_lg().bg(t.popover).text_color(t.foreground).text_size(12.5)
     .child(h_flex().h(HEAD_H).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child(site.name))
       .child(div().text_size(11.5).text_color(t.dim).child(total))
       .children(problem(t, site))
       .child(div().flex_1())
-      .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); close(); })))
+      .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); closeList(); })))
     .when(Boolean(shown), (el) => el.child(issueUpdates(t, shown, now)))
     .child(div().relative().child(v_flex().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).p(5).overflow_y_scroll()
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))])))
       .child(Scrollbar.vertical("notices-scroll").absolute().inset_0()))
     .when(filters, (el) => el.child(jiraFilters(t)));
-  return v_flex().w_full().h(props().height).child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
+  return v_flex().w_full().h(props().height).child(div().id("notices-beside").flex_1().on_mouse_down("left", closeList)).child(list);
 }
