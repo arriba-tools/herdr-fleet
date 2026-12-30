@@ -190,8 +190,6 @@ export const SETTINGS = [
   { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
   { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
-  { key: "sprites", label: "Idle sprites", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
-  { key: "usage", label: "Sprites usage", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "ec2", label: "Stopped EC2", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "cost", label: "EC2 cost", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "alerts", label: "Alerts", default: "on", choices: [["on", "On"], ["off", "Off"]] },
@@ -343,56 +341,6 @@ export function weekday(day) {
   const [y, m, d] = day.split("-").map(Number);
   return `${DAYS[new Date(y, m - 1, d).getDay()]} ${m}/${d}`;
 }
-
-// `fly sprites list --json`, as [{name, status, last}]; null when it is not that.
-export function parseSprites(stdout) {
-  let j;
-  try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
-  if (!Array.isArray(j?.sprites)) return null;
-  return j.sprites.filter((s) => s?.name).map((s) => ({ name: s.name, status: s.status ?? "unknown", last: s.last_running_at ? Date.parse(s.last_running_at) : null }));
-}
-
-// Sprites by project (the name before -sprite<n>), projects with a running sprite first.
-export function spriteGroups(list) {
-  const groups = new Map();
-  for (const s of list) {
-    const project = s.name.replace(/-sprite\d*$/, "");
-    if (!groups.has(project)) groups.set(project, []);
-    groups.get(project).push(s);
-  }
-  const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true });
-  return [...groups].map(([project, sprites]) => ({
-    project,
-    sprites: sprites.sort((a, b) => byName(a.name, b.name)),
-    running: sprites.filter((s) => s.status === "running").length,
-  })).sort((a, b) => (b.running > 0) - (a.running > 0) || byName(a.project, b.project));
-}
-
-// The month so far, from `fly billing` and `fly billing usage`: each Sprites resource used beside
-// what the plan's credits buy at Fly's rate, the cents it ran over, and the credit bought on top.
-export function parseBilling(billing, usage) {
-  let b, u;
-  try { b = JSON.parse(billing); u = JSON.parse(usage); } catch { return null; }
-  if (!b?.period || !Array.isArray(u?.usage)) return null;
-  const sum = (list, key) => list.reduce((n, x) => n + (x[key] ?? 0), 0);
-  const products = u.usage.filter((s) => s.service === "sprites").flatMap((s) => s.products ?? []);
-  const credits = b.credits ?? [];
-  const parts = [["CPU", "h", /\bCPU\b/], ["RAM", "GB-h", /\bRAM\b/], ["Storage", "GB-mo", /Hot Storage|Cold Storage/]].map(([name, unit, match]) => {
-    const mine = products.filter((p) => match.test(p.product));
-    const cents = sum(mine, "usage_cents");
-    const granted = sum(credits.filter((c) => c.name.startsWith(`Sprites: ${name}`)), "granted_cents");
-    const rate = mine[0]?.unit_price_cents;
-    return { name, unit, used: rate ? cents / rate : 0, included: rate ? granted / rate : 0, over: Math.max(0, cents - granted) };
-  });
-  const bought = credits.filter((c) => c.kind === "purchased");
-  const granted = sum(bought, "granted_cents");
-  return {
-    parts, fee: b.period.usage_cents - u.usage_cents, end: Date.parse(b.period.end),
-    prepaid: granted ? { used: granted - sum(bought, "remaining_cents"), granted } : null,
-  };
-}
-
-export const dollars = (cents) => (cents > 0 && cents < 100 ? "<$1" : `$${Math.round(cents / 100)}`);
 
 // One profile's EC2 instances, in the shape ec2.js queries; null when it is not that. A stopped
 // one's `since` is when it stopped, which AWS gives only inside the reason text.

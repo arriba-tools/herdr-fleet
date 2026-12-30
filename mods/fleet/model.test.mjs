@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -148,9 +148,9 @@ test("alerts raise a dropped machine and a long-blocked agent once, and seeding 
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", sprites: "show", usage: "hide", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
-  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", sprites: "hide", usage: "show", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, resting: "fold", offline: "hide", sprites: "hide", usage: "show", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
+  assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
+    { sort: "cpu", every: 10, resting: "fold", offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {
@@ -231,45 +231,6 @@ test("until and clock say when a window resets", () => {
   assert.equal(clock(new Date(2026, 11, 22, 16, 12).getTime(), now), "4:12 PM");
   assert.equal(clock(new Date(2026, 11, 25, 0, 5).getTime(), now), "Fri 12:05 AM");
   assert.equal(weekday("2026-12-22"), "Tue 12/22");
-});
-
-test("spriteGroups groups sprites by project, running projects first", () => {
-  const list = parseSprites(JSON.stringify({ sprites: [
-    { name: "zlib-sprite2", status: "cold" }, { name: "zlib-sprite1", status: "cold" },
-    { name: "voy-sprite10", status: "running", last_running_at: "2026-12-22T20:48:45Z" }, { name: "voy-sprite2", status: "cold" },
-    { name: "alpha-sprite1", status: "cold" },
-  ] }));
-  assert.equal(list[2].last, Date.parse("2026-12-22T20:48:45Z"));
-  const g = spriteGroups(list);
-  assert.deepEqual(g.map((x) => [x.project, x.running, x.sprites.map((s) => s.name)]), [
-    ["voy", 1, ["voy-sprite2", "voy-sprite10"]], ["alpha", 0, ["alpha-sprite1"]], ["zlib", 0, ["zlib-sprite1", "zlib-sprite2"]],
-  ]);
-  assert.equal(parseSprites("Error: not logged in"), null);
-});
-
-test("parseBilling sets each resource's use beside what the plan's credits buy", () => {
-  const product = (name, unit_price_cents, usage_cents) => ({ product: name, unit_price_cents, usage_cents });
-  const credit = (name, granted_cents, remaining_cents = 0, kind = "other") => ({ kind, name, granted_cents, remaining_cents });
-  const bill = {
-    period: { end: "2027-01-01T00:00:00Z", usage_cents: 3000 },
-    credits: [credit("Purchased credit", 1000, 400, "purchased"), credit("Sprites: CPU Credit", 200), credit("Sprites: CPU Credit", 100), credit("Sprites: Storage Allowance", 40), credit("Sprites: Storage Credit", 60)],
-  };
-  const usage = { usage_cents: 1000, usage: [
-    { service: "sprites", products: [product("Sprites: CPU", 4, 600), product("Sprites: Hot Storage", 50, 25), product("Sprites Storage Writes (per 1,000 requests)", 0.5, 9)] },
-    { service: "sprites", products: [product("Sprites CPU (CPU-hours)", 4, 8)] },
-    { service: "apps", products: [product("Shared CPU", 1, 358)] },
-  ] };
-  const read = parseBilling(JSON.stringify(bill), JSON.stringify(usage));
-  assert.deepEqual(read.parts, [
-    { name: "CPU", unit: "h", used: 152, included: 75, over: 308 },
-    { name: "RAM", unit: "GB-h", used: 0, included: 0, over: 0 },
-    { name: "Storage", unit: "GB-mo", used: 0.5, included: 2, over: 0 },
-  ]);
-  assert.deepEqual([read.fee, read.prepaid, read.end], [2000, { used: 600, granted: 1000 }, Date.UTC(2027, 0, 1)]);
-  assert.equal(parseBilling(JSON.stringify({ ...bill, credits: [] }), '{"usage":[]}').prepaid, null);
-  assert.equal(parseBilling('{"period":null}', '{"usage":[]}'), null);
-  assert.equal(parseBilling("Error: not logged in", "{}"), null);
-  assert.deepEqual([0, 40, 1250].map(dollars), ["$0", "<$1", "$13"]);
 });
 
 test("parseInstances dates a stopped instance from its reason and names an untagged one by id", () => {

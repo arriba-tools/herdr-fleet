@@ -1,10 +1,9 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, spriteGroups, dollars, price, thousands, instanceRows, costTotals, monthName, gpuTip, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, diskFree, diskTip } from "./model.js";
 import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
-import { SPRITES, readSprites, readBilling } from "./sprites.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
@@ -43,21 +42,15 @@ export default class Fleet extends View {
     this.handle = cx.focus_handle();
     if (!this.docked) this.handle.focus();
     if (checking()) return;
-    const clouds = (cx) => {
-      cx.spawn(async (cx) => {
-        if (await readSprites()) cx.notify();
-        if (await readBilling()) cx.notify();
-      });
-      this.readAws(conf().awsOff, false, cx);
-    };
+    const aws = (cx) => this.readAws(conf().awsOff, false, cx);
     cx.spawn(async (cx) => {
       try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
       await this.machines();
       cx.notify();
       this.cpu(cx);
-      clouds(cx);
+      aws(cx);
     });
-    cx.timer.every(60000, clouds);
+    cx.timer.every(60000, aws);
     if (this.mode === "pane") cx.timer.after(250, () => this.settle());
     cx.timer.every(1000, (cx) => {
       if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
@@ -243,7 +236,6 @@ export default class Fleet extends View {
       .when(this.tune, (el) => el.child(this.panel(t, c)))
       .when(Boolean(cap), (el) => el.child(this.spare(t, cap)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
-      .when(Boolean(SPRITES.list?.length), (el) => el.child(this.sprites(t, c)))
       .when(Boolean(EC2.names?.length), (el) => el.child(this.instances(t, c)));
   }
 
@@ -267,38 +259,6 @@ export default class Fleet extends View {
     return div().size(9).flex_none().rounded(5).when(Boolean(color), (el) => el.bg(color)).when(!color, (el) => el.border_1().border_color(t.dim));
   }
 
-  // From Fly's list: running (with how long) or cold, not how busy. Chips sit in fixed columns,
-  // so each project's sprite 1, 2, ... line up.
-  sprites(t, c) {
-    const now = Date.now();
-    const groups = spriteGroups(SPRITES.list);
-    const running = SPRITES.list.filter((s) => s.status === "running").length;
-    const rest = SPRITES.list.length - running;
-    const chip = (s) => {
-      const on = s.status === "running";
-      return h_flex().id(`sprite-${s.name}`).w(58).flex_none().gap(4).items_center()
-        .tooltip([s.name, on && s.last ? `running since ${clock(s.last, now)}` : s.status].join(" · "))
-        .child(this.dot(t, on ? t.done : null))
-        .child(div().flex_none().text_color(on ? t.foreground : t.dim).child(s.name.match(/-sprite(\d+)$/)?.[1] ?? s.name))
-        .when(on && Boolean(s.last), (el) => el.child(div().text_size(11).text_color(t.dim).child(age(s.last, now))));
-    };
-    const idle = groups.filter((g) => !g.running).length;
-    return this.strip(t, c, {
-      title: "Sprites", key: "sprites", site: "Fly.io", url: `https://fly.io/dashboard/${SPRITES.org ?? ""}`,
-      toggles: [
-        idle && { key: "sprites", text: c.sprites === "hide" ? `show ${idle} idle` : "hide idle", tip: "Projects with no sprite running" },
-        SPRITES.bill && { key: "usage", text: c.usage === "hide" ? "show usage" : "hide usage", tip: "This month's use of your Fly plan" },
-      ],
-      summary: [running ? `${running} running` : null, rest ? `${rest} cold` : null, since(SPRITES.at, now)],
-      rows: [
-        ...groups.filter((g) => g.running || c.sprites !== "hide").map((g) => h_flex().h(18).gap(8).items_center()
-          .child(div().w(110).flex_none().truncate().text_color(g.running ? t.foreground : t.muted).child(g.project))
-          .child(h_flex().gap(4).items_center().children(g.sprites.map(chip)))),
-        ...(SPRITES.bill && c.usage !== "hide" ? this.bill(t, SPRITES.bill, now) : []),
-      ],
-    });
-  }
-
   // A name with its figure at the right, and a bar below when it has a limit.
   figure(t, id, name, text, tip, share) {
     return v_flex().id(id).flex_1().min_w(0).gap(3).tooltip(tip)
@@ -312,20 +272,6 @@ export default class Fleet extends View {
   pairs(cells) {
     const per = this.width >= 600 ? cells.length : 2;
     return cells.filter((_, i) => i % per === 0).map((_, i) => h_flex().flex_none().pt(2).gap(14).items_start().children(cells.slice(i * per, (i + 1) * per)));
-  }
-
-  // This month's use beside what the plan includes.
-  bill(t, b, now) {
-    const ends = `resets in ${until((b.end - now) / 1000)}`;
-    const plan = b.fee >= 100 ? `your ${dollars(b.fee)} plan` : "your plan";
-    const cell = (name, text, used, total, tip) => this.figure(t, `bill-${name}`, name, text, tip, total ? used / total : used ? 1 : 0);
-    const cells = b.parts.map((p) => cell(p.name, `${thousands(p.used)} / ${thousands(p.included)} ${p.unit}`, p.used, p.included,
-      [`${thousands(p.used)} of the ${thousands(p.included)} ${p.unit} in ${plan}`, p.over && `${dollars(p.over)} beyond it`, ends].filter(Boolean).join(" · ")));
-    if (b.prepaid) {
-      const { used, granted } = b.prepaid;
-      cells.push(cell("Pay as you go", `${dollars(used)} / ${dollars(granted)}`, used, granted, `Fly credit you bought: ${dollars(granted - used)} of ${dollars(granted)} left`));
-    }
-    return this.pairs(cells);
   }
 
   readAws(off, force, cx) {

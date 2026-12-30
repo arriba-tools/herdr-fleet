@@ -1,6 +1,6 @@
 # herdr-fleet
 
-[Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents, Fly sprites and EC2 instances, a sidebar of agents by status with Claude usage, and a bar of GitHub and Jira notifications.
+[Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents and your EC2 instances, a sidebar of agents by status with Claude usage, and a bar of GitHub and Jira notifications.
 
 ![Agents by status and Claude usage in the sidebar, machine cards and sprites in Fleet, notifications under the terminals](docs/screenshot.png)
 
@@ -56,23 +56,13 @@ The gear opens settings, shared by every copy:
 | Refresh CPU | every 5, 10 or 30 s |
 | Resting agents | fold into the footer, or show |
 | Offline machines | show or hide |
-| Idle sprites | show or hide projects with no sprite running |
-| Sprites usage | show or hide the month's use of your Fly plan, hidden by default |
 | Stopped EC2 | show or hide stopped instances |
 | EC2 cost | show or hide what EC2 cost this month, hidden by default |
 | Alerts | on or off |
 
-### Sprites
-
-At the bottom of Fleet, your Fly sprites by project. A filled dot with uptime is running, a hollow one cold. **hide idle** beside the heading hides projects with no sprite running, and **show 5 idle** brings them back.
-
-**show usage** adds the month's Sprites CPU, RAM and storage below them, each beside what your Fly plan includes, then any pay-as-you-go credit you bought, with a bar that turns amber at 70% and red at 90%. Point at one for what it cost beyond the plan and when the month resets. Fly's figures run up to a few hours behind.
-
-Click **Sprites** to open your Fly.io dashboard, or **EC2** below it to open the AWS console.
-
 ### EC2
 
-Below the sprites, the EC2 instances of every AWS CLI profile, each in its profile's configured region: name, type and time since launch, or since it stopped. A filled dot is running, an amber one starting or stopping, a hollow one stopped. **hide 3 stopped** beside the heading hides the stopped ones.
+At the bottom of Fleet, the EC2 instances of every AWS CLI profile, each in its profile's configured region: name, type and time since launch, or since it stopped. A filled dot is running, an amber one starting or stopping, a hollow one stopped. **hide 3 stopped** beside the heading hides the stopped ones. Click **EC2** to open the AWS console.
 
 With more than one profile, click its name beside the heading to leave it out or bring it back. One left out isn't read.
 
@@ -126,15 +116,13 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `gh api notifications` | every minute |
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
-| `fly sprites list --json` | every 15 min |
-| `fly billing` and `fly billing usage` | every hour |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
 | a Python script counting tokens on each machine | every 5 min |
 | `gh api graphql` for pull requests, in the sidebar | every 2 min, and when an agent names a new one |
 | `git branch` and `git config` in each agent's folder, in the sidebar | every 5 min |
 
-The token script reads only what each transcript gained since its last run, and keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes. Agent status comes from Herdr live. Fleet makes no network requests itself; `gh`, `fly` and `aws` do.
+The token script reads only what each transcript gained since its last run, and keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes. Agent status comes from Herdr live. Fleet makes no network requests itself; `gh`, `curl` and `aws` do.
 
 Tag a runner with `hc label <terminal> task=... role=...`.
 
