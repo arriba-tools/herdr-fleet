@@ -4,6 +4,7 @@ import { closeOverlay, exec, openOverlay, props, run, setShared, settings, share
 import { AGENTS, agentList, dismissAgents } from "./agents.js";
 import { GITHUB, markAllRead } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
+import { later } from "./later.js";
 import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits, noticeKey, see, unseen } from "./model.js";
 
 const ROW_H = 28;
@@ -34,7 +35,7 @@ const number = (n) => (n.number ? `#${n.number}` : "");
 const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
 const stateColor = (t, { state, done }) => (state ? STATES[state] ?? t[state] ?? t.muted : done ? t.done : t.foreground);
 const glyph = (n) => svg(n.type === "Agent" ? "icons/agent.svg" : `mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
-const read = (cx, site, items) => { cx.spawn(async (cx) => { await site.read(items); cx.notify(); }); cx.notify(); };
+const read = (site, items) => later(() => site.read(items));
 
 function problem(t, site) {
   const { refused, error } = site.at;
@@ -161,7 +162,7 @@ function notice(view, t, site, n, group, now) {
       if (over) cx.timer.after(REST_MS, (cx) => { if (view.hot === n.id) { view.shown = n.id; cx.notify(); } });
       cx.notify();
     })
-    .on_click((_e, cx) => { if (site.go) return site.go(n); open(n.link); read(cx, site, [n]); })
+    .on_click(() => { if (site.go) return site.go(n); open(n.link); read(site, [n]); })
     .when(OPEN.fresh.has(noticeKey(n)), (el) => el.child(div().absolute().left(10).top(ROW_H / 2 - 3).size(6).rounded_full().bg(t.accent)))
     .child(glyph(n).text_color(jira ? JIRA_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
@@ -173,7 +174,7 @@ function notice(view, t, site, n, group, now) {
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
     .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
       .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
-        .tooltip(site.go ? "Dismiss" : "Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
+        .tooltip(site.go ? "Dismiss" : "Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(site, [n]); })
         .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
 }
 
@@ -252,7 +253,7 @@ export function noticeList(view, t) {
     .child(div().font_medium().text_color(g.id === "needs" ? t.blocked : t.muted).child(g.label))
     .child(div().text_color(t.dim).child(String(g.items.length)))
     .child(div().flex_1())
-    .child(link(`clear-${g.id}`, site.go ? "dismiss all" : "mark all read", `${site.go ? "Dismiss" : "Mark"} these ${g.items.length}${site.go ? "" : " read"}`, (cx) => read(cx, site, g.items)));
+    .child(link(`clear-${g.id}`, site.go ? "dismiss all" : "mark all read", `${site.go ? "Dismiss" : "Mark"} these ${g.items.length}${site.go ? "" : " read"}`, () => read(site, g.items)));
   const list = v_flex().id("notices").w_full().flex_none().overflow_hidden()
     .on_hover((over, cx) => track("list", cx, over))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // a press would drag the window

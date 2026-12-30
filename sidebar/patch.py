@@ -64,6 +64,7 @@ EDITS = {
          'import { SpaceList } from "./spaces.js";\n'
          'import { agentsTitle, anyOpen, foldAll, foldIcon, newFrame, sortBar } from "./status.js";\n'
          'import { PullMenu, followPulls } from "./pulls.js";\n'
+         'import { doLater } from "./later.js";\n'
          'import { FilesMenu } from "./filesmenu.js";\n'),
         ("this.menu = new SidebarMenu(options, cx);",
          'this.menu = options.menu === "pulls" ? new PullMenu(options) : options.menu === "files" ? new FilesMenu(options, cx) : new SidebarMenu(options, cx);'),
@@ -71,7 +72,7 @@ EDITS = {
          "  render() {\n    newFrame();\n    const t = theme();\n"),
         ("      this.spaces = new SpaceList(cx, persist);\n",
          "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"
-         "      if (persist) followPulls(cx);\n"),
+         "      if (persist) { followPulls(cx); doLater(cx); }\n"),
         ('this.heading(t, narrow ? "" : "Spaces")',
          'this.heading(t, narrow ? "" : agentsTitle(t))'),
         ('        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))\n',

@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { terminals } from "herdr";
 import { PREVIEWS, openFolder, openLink, preview, reveal, showOutput, toClipboard } from "./actions.js";
 import { WIDTH, close, closeStray, listsOf, onList } from "./files.js";
+import { later } from "./later.js";
 import { pullTitle } from "./pulls.js";
 import { MOD } from "./status.js";
 import { ago, fit, machineOf } from "./view.js";
@@ -23,18 +24,22 @@ export class FilesMenu {
     this.program = terminals().find((k) => k.address === agent.address)?.program;
     cx.timer.every(100, (cx) => {
       closeStray(overlay);
-      if (this.turn !== PREVIEWS.turn) { this.turn = PREVIEWS.turn; cx.notify(); }
+      if (this.turn !== PREVIEWS.turn || this.drawn !== this.copied) { this.turn = PREVIEWS.turn; this.drawn = this.copied; cx.notify(); }
     });
   }
 
-  copy(id, item, cx) {
+  copy(id, item) {
     this.copied = { id, icon: "spinner" };
-    cx.notify();
-    cx.spawn(async (cx) => {
-      this.copied = (await toClipboard(this.machine, item)) ? { id, icon: "check" } : null;
-      cx.notify();
-      cx.timer.after(1500, (cx) => { if (this.copied?.icon === "check") { this.copied = null; cx.notify(); } });
+    later(async (cx) => {
+      const done = this.copied = (await toClipboard(this.machine, item)) ? { id, icon: "check" } : null;
+      await cx.sleep(1500);
+      if (this.copied === done) this.copied = null;
     });
+  }
+
+  leave(act) {
+    close();
+    later(act);
   }
 
   button(t, id, icon, tip, act) {
@@ -45,8 +50,8 @@ export class FilesMenu {
   buttons(t, id, item) {
     const done = this.copied?.id === id ? this.copied.icon : null;
     return [
-      this.button(t, `${id}-copy`, done ? chrome(done) : own("copy"), done === "check" ? "Copied" : item.url ? "Copy the link" : "Copy the file", (cx) => { if (!done) this.copy(id, item, cx); }),
-      ...(this.machine || item.url ? [] : [this.button(t, `${id}-reveal`, chrome("folder"), "Show in Finder", () => { close(); reveal(item); })]),
+      this.button(t, `${id}-copy`, done ? chrome(done) : own("copy"), done === "check" ? "Copied" : item.url ? "Copy the link" : "Copy the file", () => { if (!done) this.copy(id, item); }),
+      ...(this.machine || item.url ? [] : [this.button(t, `${id}-reveal`, chrome("folder"), "Show in Finder", () => this.leave(() => reveal(item)))]),
     ];
   }
 
@@ -62,7 +67,7 @@ export class FilesMenu {
     return v_flex().id(id).relative().w(TILE_W).flex_none().overflow_hidden().rounded(8).border_1().border_color(this.active(id) ? t.accent : t.border).bg(t.raised).cursor_pointer()
       .tooltip(item.path)
       .on_hover(this.hover(id))
-      .on_click(() => { close(); showOutput(this.machine, item); })
+      .on_click(() => this.leave(() => showOutput(this.machine, item)))
       .child(h_flex().w_full().h(PICTURE_H).flex_none().overflow_hidden().rounded_t(7).justify_center().bg(shot?.clear ? "#ffffff" : t.background)
         .when(!shot, (el) => el.items_center().child(div().px(7).py(2).rounded(5).bg(t.selected).text_size(11).font_semibold().text_color(t.muted).child(kindOf(item.name))))
         .when(Boolean(shot), (el) => el.when(size.h <= PICTURE_H, (el) => el.items_center()).when(size.h > PICTURE_H, (el) => el.items_start())
@@ -88,12 +93,12 @@ export class FilesMenu {
 
   link(t, item, i) {
     const tint = { "pull-request": t.ansi2, jira: JIRA_BLUE }[item.icon] ?? t.accent;
-    return this.row(t, `link-${i}`, { ...item, icon: own(item.icon), tint, where: pullTitle(item.page) ?? item.where }, item.url, () => { close(); openLink(item.url); }, item);
+    return this.row(t, `link-${i}`, { ...item, icon: own(item.icon), tint, where: pullTitle(item.page) ?? item.where }, item.url, () => this.leave(() => openLink(item.url)), item);
   }
 
   folder(t, item, i) {
     return this.row(t, `folder-${i}`, { ...item, icon: chrome("folder"), tint: t.working, note: `${item.count} file${item.count > 1 ? "s" : ""}` }, item.path,
-      () => { close(); openFolder(this.machine, item.path, this.agent.space); });
+      () => this.leave(() => openFolder(this.machine, item.path, this.agent.space)));
   }
 
   heading(t, label, { items, more }) {
@@ -126,7 +131,7 @@ export class FilesMenu {
         .child(div().flex_1())
         .child(div().flex_none().text_size(11.5).text_color(t.dim).child("last 7 days"))
         .child(h_flex().id("open-root").flex_none().h(24).px(8).gap(6).items_center().rounded(6).bg(t.selected).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hover))
-          .tooltip(root).on_click(() => { close(); openFolder(this.machine, root, this.agent.space); })
+          .tooltip(root).on_click(() => this.leave(() => openFolder(this.machine, root, this.agent.space)))
           .child(svg(chrome("folder")).size(12).flex_none().text_color(t.working)).child("Open folder")))
       .child(v_flex().id("wrote-scroll").min_h(0).flex_shrink(1).overflow_y_scroll()
         .children(parts.map((part, i) => (i ? part.border_t(1).border_color(t.border) : part))));
