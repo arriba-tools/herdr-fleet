@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -352,6 +352,16 @@ test("agentNotices lists blocked and finished agents until dismissed in that sta
   assert.deepEqual(agentNotices(list).map((n) => [n.id, n.title, n.status.name]), [["agent-t1@100", "Fix it", "Ready"], ["agent-t2@50", "api", "Needs you"], ["agent-t5@1", "1", "Ready"]]);
   assert.deepEqual(groupNotifications(agentNotices(list)).map((g) => g.brief), ["1 needs you", "2 ready"]);
   assert.deepEqual(agentNotices(list, { t1: "agent-t1@100", t2: "agent-t2@40" }).map((n) => n.address), ["t2", "t5"]);
+});
+
+test("unseen gives what came since you last looked, and nothing before the first record", () => {
+  const [a, b, a2] = [{ id: "1", at: 5 }, { id: "2", at: 6 }, { id: "1", at: 9 }];
+  assert.deepEqual([unseen([a], null), see([a], null), see([], null)], [[], ["1@5"], []]);
+  const seen = see([a], []);
+  assert.deepEqual(unseen([a2, b, a], seen), [a2, b], "one that changed again is new");
+  assert.equal(see([a], seen), seen);
+  assert.deepEqual(see([b, a], seen), ["2@6", "1@5"]);
+  assert.equal(see(Array.from({ length: 400 }, (_, i) => ({ id: i, at: 0 })), seen).length, 300);
 });
 
 test("visits joins what one person did at about the same time", () => {

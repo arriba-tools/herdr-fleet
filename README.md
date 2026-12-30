@@ -96,6 +96,8 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 
 `github.sh` adds a bar under the terminals of `main-fleet` with a button for agents, one for your unread GitHub notifications and one for recent Jira changes. Each shows how many are in each group, then the newest that matters most. Rest the pointer on one for its list, which closes when the pointer leaves.
 
+When something new arrives, its button pulses for a few seconds, in red if it needs you, then stays tinted with a count such as **2 new** and the newest title until you open the list. New rows have a dot there. An agent you are looking at doesn't count as new.
+
 The agents button lists the ones that need you, then the ones that finished while you weren't looking, each with the end of what it said. Rest the pointer on one to read its whole last message above the list, or the question or usage limit it stopped at. Click it to go to the agent, or its × to dismiss it until its status changes again.
 
 The GitHub button groups notifications. When there is nothing new, click it to open the site:

@@ -1,10 +1,10 @@
 import { div, svg } from "gpui-kit";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared } from "herdr";
+import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared, window } from "herdr";
 import { AGENTS, agentList, dismissAgents } from "./agents.js";
 import { GITHUB, markAllRead } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
-import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits } from "./model.js";
+import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits, noticeKey, see, unseen } from "./model.js";
 
 const ROW_H = 28;
 const HEAD_H = 38;
@@ -44,7 +44,37 @@ function problem(t, site) {
 }
 
 // The open list, and what the pointer is over: a button or the list. Every copy of this mod shares it.
-const OPEN = { overlay: null, site: null, over: null };
+const OPEN = { overlay: null, site: null, over: null, fresh: new Set() };
+// When something new last came for each site; its button pulses for PULSE_MS after.
+const CAME = {};
+const PULSE_MS = 6000;
+
+function look(id, items) {
+  const all = shared("fleet.seenNotices") ?? {};
+  const seen = see(items, all[id]);
+  if (seen === all[id]) return;
+  if (OPEN.site === id) for (const n of unseen(items, all[id])) OPEN.fresh.add(noticeKey(n));
+  setShared("fleet.seenNotices", { ...all, [id]: seen });
+}
+
+// Notes what is new, and what you have seen: the open list, and an agent you are at. Returns
+// whether a button has to be drawn again.
+export function watchNotices(now = Date.now()) {
+  let changed = false;
+  for (const [id, site] of Object.entries(SITES)) {
+    const list = site.list();
+    if (!list) continue;
+    if (OPEN.site === id || !shared("fleet.seenNotices")?.[id]) look(id, list);
+    else if (window()?.active) look(id, list.filter((n) => n.focused));
+    const was = CAME[id];
+    const keys = unseen(list, shared("fleet.seenNotices")?.[id]).map(noticeKey);
+    const came = keys.some((k) => !was?.keys.includes(k));
+    const pulse = came ? now : was && now - was.at < PULSE_MS ? was.at : 0;
+    if (came || keys.length !== (was?.keys.length ?? 0) || Boolean(was?.at) !== Boolean(pulse)) changed = true;
+    CAME[id] = { keys, at: pulse };
+  }
+  return changed;
+}
 
 function closeList() {
   if (OPEN.overlay) closeOverlay(OPEN.overlay);
@@ -70,6 +100,8 @@ function openList(id, bar, button) {
   const height = Math.max(LIST_H + 80, Math.min(LIST_H + UPDATES_H, bar ? bar.y / zoom - 12 : Infinity));
   const at = bar && button ? { x: Math.max(bar.x + 8 * zoom, Math.min(button.x, bar.x + bar.width - (width + 8) * zoom)), y: bar.y - (height + 6) * zoom } : "pointer";
   OPEN.site = id;
+  OPEN.fresh.clear();
+  look(id, SITES[id].list() ?? []);
   OPEN.overlay = openOverlay({ mod: "fleet", kind: "window", frame: "none", width, height, at, props: { notices: id, height } });
 }
 
@@ -78,22 +110,29 @@ function siteButton(view, t, id) {
   const site = SITES[id];
   const list = site.list();
   const groups = groupNotifications(list ?? []);
-  const top = groups[0]?.items[0];
+  const fresh = unseen(list ?? [], shared("fleet.seenNotices")?.[id]);
+  const urgent = groups.find((g) => g.id === "needs")?.items.find((n) => fresh.includes(n));
+  const top = urgent ?? fresh[0] ?? groups[0]?.items[0];
+  const tint = urgent ? t.blocked : t.accent;
+  const dim = fresh.length ? t.foreground : t.dim;
   const lists = Boolean(top) || (id === "jira" && Boolean(list)); // Jira's list also holds its filters
-  return h_flex().id(`bar-${id}`).min_w(0).overflow_hidden().h(24).px(6).gap(10).items_center().rounded(6).when(lists || Boolean(site.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
+  return h_flex().id(`bar-${id}`).relative().min_w(0).overflow_hidden().h(24).px(6).gap(10).items_center().rounded(6).when(lists || Boolean(site.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
     .when(Boolean(top), (el) => el.flex_1())
     .when(!lists && Boolean(site.url), (el) => el.tooltip(`Open ${site.name}`))
     .on_mouse_move((e) => { view.button = e.bounds; })
     .on_hover((over, cx) => track(id, cx, over, () => { if (lists) openList(id, view.bar, view.button); }))
     .on_click(() => { if (lists) openList(id, view.bar, view.button); else if (site.url) open(site.url()); })
+    .when(fresh.length > 0, (el) => el.child(div().absolute().inset_0().rounded(6).bg(tint)
+      .when(Boolean(CAME[id]?.at), (el) => el.loop("opacity", { from: 0.05, to: 0.5, period: 1000 })).when(!CAME[id]?.at, (el) => el.opacity(0.16))))
     .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
     .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? site.quiet ?? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
-      .children(groups.map((g) => div().flex_none().text_color(color(t, g.id)).child(g.brief)))
-      .child(div().min_w(0).truncate().text_color(t.dim).child([place(top), number(top)].filter(Boolean).join(" ")))
-      .child(div().flex_1().min_w(40).truncate().child(top.title))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(age(top.at, Date.now()))));
+      .when(fresh.length > 0, (el) => el.child(div().flex_none().px(6).rounded(5).bg(tint).text_color(t.background).text_size(11).font_semibold().child(`${fresh.length} new`)))
+      .children(groups.filter((g) => !fresh.length || g.id === "needs").map((g) => div().flex_none().text_color(fresh.length ? t.foreground : color(t, g.id)).child(g.brief)))
+      .child(div().min_w(0).truncate().text_color(dim).child([place(top), number(top)].filter(Boolean).join(" ")))
+      .child(div().flex_1().min_w(40).truncate().when(fresh.length > 0, (el) => el.font_medium()).child(top.title))
+      .child(div().flex_none().text_size(11).text_color(dim).child(age(top.at, Date.now()))));
 }
 
 export function noticeBar(view, t) {
@@ -111,7 +150,7 @@ function notice(view, t, site, n, group, now) {
   const hot = view.hot === n.id;
   const jira = n.type === "Jira";
   const updates = n.updates?.length ?? 0;
-  return h_flex().id(`notice-${n.id}`).h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+  return h_flex().id(`notice-${n.id}`).relative().h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
     .when(updates > 0 && view.shown === n.id, (el) => el.bg(t.selected))
     .when(!updates, (el) => el.tooltip(`${n.repo}${number(n)} · ${n.title}`))
     .on_hover((over, cx) => {
@@ -120,6 +159,7 @@ function notice(view, t, site, n, group, now) {
       cx.notify();
     })
     .on_click((_e, cx) => { if (site.go) return site.go(n); open(n.link); read(cx, site, [n]); })
+    .when(OPEN.fresh.has(noticeKey(n)), (el) => el.child(div().absolute().left(10).top(ROW_H / 2 - 3).size(6).rounded_full().bg(t.accent)))
     .child(glyph(n).text_color(jira ? JIRA_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
     .when(n.type !== "Agent" && !jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))

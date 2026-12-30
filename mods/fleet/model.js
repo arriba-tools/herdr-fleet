@@ -483,7 +483,7 @@ export function lastWords(text, asking = false) {
 export function agentNotices(agents, read = {}) {
   return agents.filter((a) => a.status === "blocked" || a.status === "done").map((a) => ({
     id: `agent-${a.address}@${a.since ?? a.seq}`, address: a.address, type: "Agent", repo: a.space_name || "", title: a.pane_name || a.title?.replace(/^\W+/, "").trim() || a.tab_name || a.address,
-    by: a.program?.name || "The agent", at: a.since ?? 0, reason: "", loud: a.status === "blocked", group: "ready",
+    by: a.program?.name || "The agent", at: a.since ?? 0, reason: "", loud: a.status === "blocked", group: "ready", focused: Boolean(a.focused),
     status: a.status === "blocked" ? { name: "Needs you", state: "blocked" } : { name: "Ready", state: "done" },
   })).filter((n) => read[n.address] !== n.id).sort((a, b) => b.at - a.at);
 }
@@ -622,6 +622,18 @@ const NOTICES = [
   { id: "yours", label: "Yours", brief: ["yours", "yours"], has: (n) => n.reason === "your thread" || n.reason === "CI" },
   { id: "following", label: "Following", brief: ["following", "following"], has: () => true },
 ];
+
+const SEEN_KEPT = 300;
+export const noticeKey = (n) => `${n.id}@${n.at}`;
+
+// The notifications not among the `seen` keys; none before there is any record.
+export const unseen = (list, seen) => (seen ? list.filter((n) => !seen.includes(noticeKey(n))) : []);
+
+// `seen` with these notifications added, or the same one when it has them all.
+export function see(list, seen) {
+  const add = list.map(noticeKey).filter((k) => !seen?.includes(k));
+  return seen && !add.length ? seen : [...add, ...(seen ?? [])].slice(0, SEEN_KEPT);
+}
 
 // Notifications in the groups that have any: what needs you, agents that finished, Jira's by what happened, yours, what you follow, then releases.
 export function groupNotifications(list) {
