@@ -6,7 +6,8 @@ EDITS = {
     "agents.js": [
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
-         'import { allTerminals, dimIdle, spaceMenu } from "./status.js";\n'),
+         'import { allTerminals, dimIdle, spaceMenu } from "./status.js";\n'
+         'import { pullIcon } from "./pulls.js";\n'),
         ("    const all = terminals();\n",
          "    const all = allTerminals();\n"),
         ('      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .when(Boolean(pic)',
@@ -28,6 +29,9 @@ EDITS = {
          'const sections = { blocked: "Needs you", done: "Done", working: "Working", recent: "Recently idle", idle: "Idle" };\n'),
         ("div().id(`agent-icon-${a.address}`).flex_none().child(pic)\n",
          "div().id(`agent-icon-${a.address}`).flex_none().opacity(dimIdle(a.status, a.focused)).child(pic)\n"),
+        ("      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))\n",
+         "      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))\n"
+         "      .children(pullIcon(t, a.address))\n"),
         ("div().mr(8).child(pic)",
          "div().mr(8).opacity(dimIdle(status, k.address === shown)).child(pic)"),
         ("h_flex().flex_1().min_w(0).justify_end().child(appIcon(",
@@ -45,11 +49,15 @@ EDITS = {
     "main.js": [
         ('import { SpaceList } from "./spaces.js";\n',
          'import { SpaceList } from "./spaces.js";\n'
-         'import { agentsTitle, anyOpen, foldAll, foldIcon, newFrame, sortBar } from "./status.js";\n'),
+         'import { agentsTitle, anyOpen, foldAll, foldIcon, newFrame, sortBar } from "./status.js";\n'
+         'import { PullMenu, followPulls } from "./pulls.js";\n'),
+        ("this.menu = new SidebarMenu(options, cx);",
+         'this.menu = options.menu === "pulls" ? new PullMenu(options) : new SidebarMenu(options, cx);'),
         ("  render() {\n    const t = theme();\n",
          "  render() {\n    newFrame();\n    const t = theme();\n"),
         ("      this.spaces = new SpaceList(cx, persist);\n",
-         "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"),
+         "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"
+         "      if (persist) followPulls(cx);\n"),
         ('this.heading(t, narrow ? "" : "Spaces")',
          'this.heading(t, narrow ? "" : agentsTitle(t))'),
         ('        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))\n',

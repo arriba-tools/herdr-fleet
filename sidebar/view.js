@@ -1,4 +1,4 @@
-// The sidebar's list choices and ordering. No Herdr imports, so node can test it.
+// The sidebar's list choices, ordering and pull requests. No Herdr imports, so node can test it.
 export const SORTS = [
   { id: "listed", label: "Listed", dir: "asc", dirs: { asc: "Top to bottom", desc: "Bottom to top" } },
   { id: "status", label: "Status", dir: "desc", dirs: { desc: "Needs you first", asc: "Idle first" } },
@@ -46,4 +46,82 @@ export function arrangeAgents(items, view, at) {
   return kept.map((item, n) => ({ item, n }))
     .sort((x, y) => at.group(x.item) - at.group(y.item) || sign * by(x.item, y.item) || then(x.item, y.item) || x.n - y.n)
     .map(({ item }) => item);
+}
+
+// A folder's GitHub repos, the one its pull requests go to first, and the names its branch has there.
+export function parseRepo(branch, config) {
+  const rank = { upstream: 0, origin: 1 };
+  const remotes = [...String(config ?? "").matchAll(/^remote\.(\S+)\.url .*[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/gm)]
+    .sort((x, y) => (rank[x[1]] ?? 2) - (rank[y[1]] ?? 2));
+  const name = String(branch ?? "").trim();
+  const tracked = [...String(config ?? "").matchAll(/^branch\.(.+)\.merge refs\/heads\/(\S+)$/gm)].find((m) => m[1] === name)?.[2];
+  return { repos: [...new Set(remotes.map((m) => m[2].toLowerCase()))], heads: [...new Set([name, tracked])].filter(Boolean) };
+}
+
+const FIELDS = "number title url state isDraft reviewDecision headRefName headRepository { nameWithOwner } repository { nameWithOwner } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
+
+// Your open pull requests, plus the ones agents name: [{repo, number}].
+export function pullQuery(named) {
+  const extra = named.map(({ repo, number }, i) => {
+    const [owner, name] = repo.split("/");
+    return `p${i}: repository(owner: "${owner}", name: "${name}") { pullRequest(number: ${number}) { ${FIELDS} } }`;
+  });
+  return `query { viewer { pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ${FIELDS} } } } ${extra.join(" ")} }`;
+}
+
+export function parsePulls(stdout) {
+  let data;
+  try { data = JSON.parse(String(stdout ?? "")).data; } catch { return null; }
+  const mine = data?.viewer?.pullRequests?.nodes;
+  if (!Array.isArray(mine)) return null;
+  const named = Object.entries(data).filter(([key]) => /^p\d+$/.test(key)).map(([, r]) => r?.pullRequest);
+  const byUrl = new Map([...mine, ...named].filter((p) => p?.state === "OPEN").map((p) => [p.url, p]));
+  return [...byUrl.values()].map((p) => {
+    const checks = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
+    return {
+      repo: p.repository.nameWithOwner.toLowerCase(), number: p.number, title: p.title, url: p.url, draft: p.isDraft,
+      from: p.headRepository?.nameWithOwner.toLowerCase() ?? null, head: p.headRefName,
+      state: checks === "FAILURE" || checks === "ERROR" ? "failing" : p.reviewDecision === "CHANGES_REQUESTED" ? "changes"
+        : checks === "PENDING" || checks === "EXPECTED" ? "running" : checks === "SUCCESS" ? "passed" : "none",
+    };
+  });
+}
+
+export const PULL_STATES = {
+  failing: { rank: 4, color: "blocked", text: "CI failing" },
+  changes: { rank: 3, color: "blocked", text: "changes requested" },
+  running: { rank: 2, color: "working", text: "CI running" },
+  passed: { rank: 1, color: "ansi2", text: "CI passed" },
+  none: { rank: 0, color: "dim", text: "no CI" },
+};
+export const worstPull = (pulls) => pulls.reduce((top, p) => (PULL_STATES[p.state].rank > PULL_STATES[top].rank ? p.state : top), "none");
+
+const NAMED = /(?:([\w.-]+\/[\w.-]+)\s*)?(?:\bPR\s*#?(\d+)|\bPRs\s*(#?\d+(?:(?:\s*,\s*|\s+and\s+|\s*&\s*)+#?\d+)*)|\/pull\/(\d+)|#(\d+))/gi;
+
+// Pull request numbers in an agent's title or task. `sure` ones say PR; a bare #12 may be an issue.
+export function numbersIn(text) {
+  return [...String(text ?? "").matchAll(NAMED)].flatMap(([, repo, one, many, link, bare]) =>
+    (one ?? many ?? link ?? bare).match(/\d+/g).filter((n) => n.length < 8).map((n) => ({ repo: repo?.toLowerCase() ?? null, number: Number(n), sure: !bare })));
+}
+
+const says = (text, repo) => text.toLowerCase().split(/[^\w.-]+/).includes(repo.split("/")[1]);
+
+// The pull requests one agent and its helpers are on. work: [{ texts, repos, heads }].
+export function pullsOf(work, pulls) {
+  return pulls.filter((p) => work.some(({ texts, repos, heads }) =>
+    (heads.includes(p.head) && repos.includes(p.from)) || texts.some((text) => numbersIn(text).some((n) =>
+      n.number === p.number && (n.repo ? n.repo === p.repo : repos.includes(p.repo) || says(text, p.repo))))));
+}
+
+// Pull requests named by agents that aren't in the list, to ask GitHub for.
+export function missingPulls(work, pulls) {
+  const known = new Set(pulls.map((p) => `${p.repo}#${p.number}`));
+  const out = new Map();
+  for (const { texts, repos } of work) {
+    for (const { repo, number, sure } of texts.flatMap(numbersIn)) {
+      const at = repo ?? repos[0];
+      if (sure && at && !known.has(`${at}#${number}`)) out.set(`${at}#${number}`, { repo: at, number });
+    }
+  }
+  return [...out.values()].slice(0, 20);
 }

@@ -91,6 +91,9 @@ A profile that can't be read says why, with the `aws login` command when it is s
 - **Sort:** Listed, Status, Recent or Name, either way, and whether to show idle agents. Status lists each status newest first. `agent.next` follows the order.
 - **Collapse all** folds every agent's helpers, except those that need you.
 - **Right-click** an agent for its space's menu: Rename, worktrees, Color and Close.
+- **Pull requests:** an agent with open ones shows an icon, with a count from two up. It is red when CI fails or changes are requested on any, yellow while CI runs, green when CI passed and gray without CI. Click it to open the pull request, or a list of them.
+
+An agent's pull requests are the ones on its branch, plus those its title or background tasks name, such as `PR 12`, `org/repo#12` or `#12`. Its helpers' pull requests count too. One worked on from another worktree is missed unless a title or task names it.
 
 A mod can import only its own files, so the script clones Herdr's sidebar to `sheet-side-fleet` and patches the copy with `sidebar/patch.py`. Run it again after a Herdr update. If the patch no longer fits, it keeps the old copy and says so. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch.
 
@@ -114,6 +117,8 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
 | a Python script counting tokens on each machine | every 5 min |
+| `gh api graphql` for pull requests, in the sidebar | every 2 min, and when an agent names a new one |
+| `git branch` and `git config` in each agent's folder, in the sidebar | every 5 min |
 
 The token script reads only what each transcript gained since its last run, and keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes. Agent status comes from Herdr live. Fleet makes no network requests itself; `gh`, `fly` and `aws` do.
 
