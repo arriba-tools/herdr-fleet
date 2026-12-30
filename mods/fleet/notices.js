@@ -38,7 +38,7 @@ const read = (cx, site, items) => { cx.spawn(async (cx) => { await site.read(ite
 
 function problem(t, site) {
   const { refused, error } = site.at;
-  const [text, tip] = refused ? (refused.startsWith("gh auth") ? ["can't mark read: gh needs the notifications scope", `Run: ${refused}`] : ["can't mark read", `GitHub refused: ${refused}`])
+  const [text, tip] = refused ? (refused.startsWith("gh auth") ? ["can't mark read: gh needs the notifications scope", `Run: ${refused}`] : ["can't mark read", `${site.name}: ${refused}`])
     : error ? [error, error] : [];
   return text ? [div().id(`problem-${site.name}`).min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(tip).child(text)] : [];
 }
