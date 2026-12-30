@@ -47,7 +47,7 @@ function problem(t, site) {
 const OPEN = { overlay: null, site: null, over: null, fresh: new Set() };
 // When something new last came for each site; its button pulses for PULSE_MS after.
 const CAME = {};
-const PULSE_MS = 6000;
+const PULSE_MS = 9000;
 
 function look(id, items) {
   const all = shared("fleet.seenNotices") ?? {};
@@ -123,12 +123,12 @@ function siteButton(view, t, id) {
     .on_hover((over, cx) => track(id, cx, over, () => { if (lists) openList(id, view.bar, view.button); }))
     .on_click(() => { if (lists) openList(id, view.bar, view.button); else if (site.url) open(site.url()); })
     .when(fresh.length > 0, (el) => el.child(div().absolute().inset_0().rounded(6).bg(tint)
-      .when(Boolean(CAME[id]?.at), (el) => el.loop("opacity", { from: 0.05, to: 0.5, period: 1000 })).when(!CAME[id]?.at, (el) => el.opacity(0.16))))
+      .when(Boolean(CAME[id]?.at), (el) => el.loop("opacity", { from: 0.04, to: 0.2, period: 3000 })).when(!CAME[id]?.at, (el) => el.opacity(0.09))))
     .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
     .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? site.quiet ?? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
-      .when(fresh.length > 0, (el) => el.child(div().flex_none().px(6).rounded(5).bg(tint).text_color(t.background).text_size(11).font_semibold().child(`${fresh.length} new`)))
+      .when(fresh.length > 0, (el) => el.child(div().flex_none().px(6).rounded(5).bg(t.selected).text_color(tint).text_size(11).font_semibold().child(`${fresh.length} new`)))
       .children(groups.filter((g) => !fresh.length || g.id === "needs").map((g) => div().flex_none().text_color(fresh.length ? t.foreground : color(t, g.id)).child(g.brief)))
       .child(div().min_w(0).truncate().text_color(dim).child([place(top), number(top)].filter(Boolean).join(" ")))
       .child(div().flex_1().min_w(40).truncate().when(fresh.length > 0, (el) => el.font_medium()).child(top.title))
