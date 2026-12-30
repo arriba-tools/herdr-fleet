@@ -6,7 +6,7 @@ EDITS = {
     "agents.js": [
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
-         'import { allTerminals, dimIdle, spaceMenu } from "./status.js";\n'
+         'import { allTerminals, dimIdle, machineIcon, spaceMenu } from "./status.js";\n'
          'import { pullIcon } from "./pulls.js";\n'),
         ("    const all = terminals();\n",
          "    const all = allTerminals();\n"),
@@ -30,8 +30,10 @@ EDITS = {
         ("div().id(`agent-icon-${a.address}`).flex_none().child(pic)\n",
          "div().id(`agent-icon-${a.address}`).flex_none().opacity(dimIdle(a.status, a.focused)).child(pic)\n"),
         ("      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))\n",
-         "      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))\n"
+         "      .children(machineIcon(t, a.address))\n"
          "      .children(pullIcon(t, a.address))\n"),
+        ("      .child(mark(t, status, byPriority));\n",
+         "      .children(machineIcon(t, k.address).map(el => el.mx(7)))\n      .child(mark(t, status, byPriority));\n"),
         ("div().mr(8).child(pic)",
          "div().mr(8).opacity(dimIdle(status, k.address === shown)).child(pic)"),
         ("h_flex().flex_1().min_w(0).justify_end().child(appIcon(",

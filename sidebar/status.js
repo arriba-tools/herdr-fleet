@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, shared, setShared, layoutOptions, openOverlay } from "herdr";
-import { SORTS, GROUP_RANK, viewOf, arrangeAgents, markRecent } from "./view.js";
+import { SORTS, GROUP_RANK, viewOf, arrangeAgents, machineOf, markRecent } from "./view.js";
 
 export const MOD = "sheet-side-fleet";
 const KEY = "spaces.view";
@@ -63,6 +63,12 @@ export function statusList(list, t, v) {
 }
 
 export const dimIdle = (status, selected) => (status === "idle" && !selected ? 0.4 : 1);
+
+export function machineIcon(t, address) {
+  const machine = machineOf(address);
+  return machine ? [div().id(`remote-${address}`).flex_none().tooltip(machine)
+    .child(svg("mods/workspace-chrome/server.svg").size(12).text_color(t.dim))] : [];
+}
 
 export const spaceMenu = (id) => openOverlay({ mod: MOD, kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
 

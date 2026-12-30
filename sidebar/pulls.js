@@ -2,7 +2,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, closeOverlay, exec, openOverlay, props, terminals, window } from "herdr";
 import { MOD } from "./status.js";
-import { PULL_STATES, missingPulls, parsePulls, parseRepo, pullQuery, pullsOf, worstPull } from "./view.js";
+import { PULL_STATES, machineOf, missingPulls, parsePulls, parseRepo, pullQuery, pullsOf, worstPull } from "./view.js";
 
 const TICK = 15000;
 const PULLS_EVERY = 2 * 60000;
@@ -15,7 +15,7 @@ let found = new Map(); // agent address → its pull requests
 const folders = new Map(); // "machine folder" → { at, repos, heads }
 
 const folderOf = (k) => {
-  const machine = k.address.includes("/") ? k.address.split("/")[0] : null;
+  const machine = machineOf(k.address);
   const cwd = k.foreground?.cwd ?? k.cwd;
   return cwd ? { key: `${machine ?? ""} ${cwd}`, machine, cwd } : null;
 };

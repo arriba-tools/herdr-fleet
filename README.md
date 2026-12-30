@@ -91,6 +91,7 @@ A profile that can't be read says why, with the `aws login` command when it is s
 - **Sort:** Listed, Status, Recent or Name, either way, and whether to show idle agents. Status lists each status newest first. `agent.next` follows the order.
 - **Collapse all** folds every agent's helpers, except those that need you.
 - **Right-click** an agent for its space's menu: Rename, worktrees, Color and Close.
+- **Machine:** an agent or helper running on another machine shows a server icon; hover it for the machine's name.
 - **Pull requests:** an agent with open ones shows an icon, with a count from two up. It is red when CI fails or changes are requested on any, yellow while CI runs, green when CI passed and gray without CI. Click it to open the pull request, or a list of them.
 
 An agent's pull requests are the ones on its branch, plus those its title or background tasks name, such as `PR 12`, `org/repo#12` or `#12`. Its helpers' pull requests count too. One worked on from another worktree is missed unless a title or task names it.

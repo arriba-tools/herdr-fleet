@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { viewOf, arrangeAgents, markRecent, parseRepo, parsePulls, pullQuery, worstPull, numbersIn, pullsOf, missingPulls } from "./view.js";
+import { viewOf, arrangeAgents, markRecent, machineOf, parseRepo, parsePulls, pullQuery, worstPull, numbersIn, pullsOf, missingPulls } from "./view.js";
 
 test("viewOf fills defaults and drops unknown values", () => {
   assert.deepEqual(viewOf(null), {
@@ -54,6 +54,11 @@ test("markRecent moves agents idle under 4 hours to their own group", () => {
   assert.deepEqual(markRecent(items, now, (a) => since[a.address]).map((i) => i.state), ["recent", "idle", "working", "recent", "idle"]);
   const kept = arrangeAgents(items, viewOf({ idle: "hide" }), { ...at(), group: () => 0 });
   assert.deepEqual(ids(kept), ["t1", "t3", "t4"]);
+});
+
+test("machineOf names another machine, and nothing for this one", () => {
+  assert.equal(machineOf("box-1/t5"), "box-1");
+  assert.equal(machineOf("t5"), null);
 });
 
 test("parseRepo puts upstream first and adds the branch's name on GitHub", () => {

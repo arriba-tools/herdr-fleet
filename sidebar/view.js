@@ -9,6 +9,9 @@ export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 export const GROUP_RANK = { blocked: 4, done: 3, working: 2, recent: 1.5, idle: 1 };
 export const RECENT_IDLE = 4 * 3600000;
 
+// The machine in an address such as "box/t5"; null for this computer.
+export const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
+
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 
 export function viewOf(saved, foldedByLayout = false) {
