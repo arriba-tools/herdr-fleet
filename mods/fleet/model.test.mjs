@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -340,6 +340,14 @@ test("parseThreads gives each thread's state and what others did since you read 
   assert.deepEqual([merge("WRITE", "CLEAN"), merge("ADMIN", "HAS_HOOKS", { viewerDidAuthor: true })], Array(2).fill({ head: "abc", method: "squash", base: "main" }));
   assert.deepEqual([merge("READ", "CLEAN"), merge("ADMIN", "BLOCKED"), merge("ADMIN", "UNSTABLE"), merge("ADMIN", "CLEAN", { state: "MERGED" }), merge("ADMIN", "CLEAN", { isDraft: true }), d.merge], Array(6).fill(null));
   assert.deepEqual([read("ADMIN", { mergeStateStatus: "UNKNOWN" }).unsure, read("ADMIN", { mergeStateStatus: "CLEAN" }).unsure], [true, false]);
+});
+
+test("jiraLoginError tells a missing login from a network that is down", () => {
+  const said = (error) => jiraLoginError(JSON.stringify({ loggedIn: false, error }), "");
+  assert.deepEqual([said("Not logged in. Run `jira-arriba auth login`"), said("x rejected the login: Jira API 401 on GET myself: no")].map((e) => [e.text, e.brief]), Array(2).fill(["signed out; run jira-arriba auth login", false]));
+  assert.deepEqual([said("x rejected the login: GET myself failed: error sending request"), said("x rejected the login: Jira API 503 on GET myself: busy"), jiraLoginError("", "")].map((e) => [e.text, e.brief]), Array(3).fill(["can't reach Jira", true]));
+  assert.equal(said("acli could not refresh its token.").text, "can't renew the Jira login");
+  assert.equal(jiraLoginError("", "boom").why, "boom");
 });
 
 test("lastWords takes the last message, or the question of an open dialog", () => {

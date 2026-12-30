@@ -38,9 +38,9 @@ const glyph = (n) => svg(n.type === "Agent" ? "icons/agent.svg" : `mods/fleet/${
 const read = (site, items) => later(() => site.read(items));
 
 function problem(t, site) {
-  const { refused, error, declined } = site.at;
+  const { refused, error, why, declined } = site.at;
   const [text, tip] = declined ? [declined, declined] : refused ? (refused.startsWith("gh auth") ? ["can't mark read: gh needs the notifications scope", `Run: ${refused}`] : ["can't mark read", `${site.name}: ${refused}`])
-    : error ? [error, error] : [];
+    : error ? [error, why ?? error] : [];
   return text ? [div().id(`problem-${site.name}`).min_w(0).truncate().text_size(11).text_color(t.blocked).tooltip(tip).child(text)] : [];
 }
 

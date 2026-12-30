@@ -549,6 +549,16 @@ export function parseThreads(stdout, items) {
   });
 }
 
+// Why `jira-arriba auth status --json` failed, which it does alike without a login and without a
+// network. One that passes by itself is `brief`.
+export function jiraLoginError(stdout, stderr) {
+  let why = String(stderr ?? "").trim();
+  try { why = JSON.parse(String(stdout ?? "")).error || why; } catch {}
+  if (/^Not logged in|Jira API 401/.test(why)) return { text: "signed out; run jira-arriba auth login", why, brief: false };
+  if (/could not refresh its token/.test(why)) return { text: "can't renew the Jira login", why: `${why} It may also be the network.`, brief: true };
+  return { text: "can't reach Jira", why: why || "jira-arriba failed", brief: true };
+}
+
 export const JIRA_ROLES = ["assigned", "reported", "watching"];
 export const JIRA_SPANS = [1, 3, 7];
 export const jiraView = (saved) => ({ off: (saved?.off ?? []).filter((r) => JIRA_ROLES.includes(r)), days: JIRA_SPANS.includes(saved?.days) ? saved.days : 3 });
