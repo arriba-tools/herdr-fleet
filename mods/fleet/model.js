@@ -532,9 +532,10 @@ export function parseJira(stdout, { me, site, now, days = 3, read = {} }) {
     const loud = news.find((a) => a.kind === "mentioned you") ?? news.find((a) => a.kind === "assigned to you");
     const said = loud?.body ? loud : news.find((a) => a.body);
     const by = (said ?? loud ?? news[0]).by?.displayName ?? "someone";
-    const lines = said ? commentLines(said.body) : [];
+    const updates = news.map((a) => ({ by: a.by?.displayName ?? "someone", kind: a.kind, at: a.at, lines: a.kind.startsWith("moved") ? [] : commentLines(a.body) }));
+    const line = commentLines(said?.body)[0];
     const moved = news.find((a) => a.kind.startsWith("moved"));
-    return [{ id: `jira-${key}`, type: "Jira", repo: key, title: f.summary ?? "", detail: lines.length ? `${by.split(" ")[0]}: ${lines[0].slice(0, 200)}` : by, by, lines, loud: Boolean(loud),
+    return [{ id: `jira-${key}`, type: "Jira", repo: key, title: f.summary ?? "", detail: line ? `${by.split(" ")[0]}: ${line.slice(0, 200)}` : by, updates, loud: Boolean(loud),
       reason: (loud ?? moved ?? news[0]).kind, at: news[0].at, link: `https://${site}/browse/${key}`,
       group: loud ? "needs" : !moved ? "comments" : done ? "finished" : "moved",
       role: f.assignee?.accountId === me ? "assigned" : f.reporter?.accountId === me ? "reported" : "watching" }];

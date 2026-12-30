@@ -388,6 +388,8 @@ test("parseJira keeps what others really changed since you last worked on an iss
   ] }), { me: "me", site: "x.jira.com", now });
   assert.deepEqual(list.map((n) => [n.repo, n.group, n.role]), [["D-1", "finished", "assigned"], ["D-2", "moved", "reported"], ["D-4", "needs", "watching"], ["D-3", "comments", "watching"]]);
   assert.deepEqual(groupNotifications(list).map((g) => g.brief), ["1 needs you", "1 comment", "1 moved", "1 finished"]);
+  const [busy] = parseJira(JSON.stringify({ issues: [issue("E-1", { comments: [say(3, who("ann"), text("one")), say(2, who("ann"), text("two"))], histories: [change(1, "ann", status("Closed"))] })] }), { me: "me", site: "x.jira.com", now });
+  assert.deepEqual(busy.updates.map((u) => [u.kind, u.lines]), [["moved to Closed", []], ["commented", ["two"]], ["commented", ["one"]]]);
   const shown = (view) => jiraShown(list, jiraView(view), now).map((n) => n.repo);
   assert.deepEqual(shown(null), ["D-1", "D-2", "D-4", "D-3"]);
   assert.deepEqual(shown({ off: ["watching"], days: 3 }), ["D-1", "D-2", "D-4"]);
