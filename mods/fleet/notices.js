@@ -166,5 +166,5 @@ export function noticeList(view, t) {
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))])))
       .child(Scrollbar.vertical("notices-scroll").absolute().inset_0()));
-  return v_flex().size_full().child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
+  return v_flex().w_full().h(props().height).child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
 }
