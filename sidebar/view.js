@@ -128,3 +128,83 @@ export function missingPulls(work, pulls) {
   }
   return [...out.values()].slice(0, 20);
 }
+
+export const ago = (ms) => (ms < 60000 ? "now" : ms < 3600000 ? `${Math.floor(ms / 60000)}m` : ms < 86400000 ? `${Math.floor(ms / 3600000)}h` : `${Math.floor(ms / 86400000)}d`);
+
+const SHOWN = { output: 6, links: 5, folders: 5 };
+const OUTPUT = /\.(png|jpe?g|gif|webp|svg|pdf|html?|mp4|mov|webm|mp3|wav|m4a)$/i;
+const PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i;
+const slashes = (path) => path.replace(/\\/g, "/");
+const parent = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
+const base = (path) => path.slice(path.lastIndexOf("/") + 1);
+
+// A folder's path, from the agent's own folder or home, keeping the end of a long one.
+export function shortPath(path, home, cwd, most = 38) {
+  if (path === cwd) return ".";
+  if (cwd && path.startsWith(`${cwd}/`)) path = path.slice(cwd.length + 1);
+  else if (path === home || path.startsWith(`${home}/`)) path = `~${path.slice(home.length)}`;
+  if (path.length <= most) return path;
+  const end = path.slice(-most);
+  return `…${end.includes("/") ? end.slice(end.indexOf("/")) : end}`;
+}
+
+const GITHUB_PARTS = { pull: ["pull-request", "#"], issues: ["issue", "#"], discussions: ["link", "#"], commit: ["link", ""], compare: ["link", ""] };
+
+// How to list a link: its icon, a short name, and what it was called or where it is.
+export function linkOf({ url, at, label = "" }) {
+  const [, host, path] = url.match(/^https?:\/\/(?:www\.)?([^/?#]+)([^?#]*)/) ?? [, url, ""];
+  const parts = path.split("/").filter(Boolean);
+  const words = label.replace(/[`*]/g, "").trim();
+  const as = (icon, name, where) => ({ url, at, icon, name, where: words && !name.includes(words) ? words : where });
+  if (host === "github.com" && parts.length >= 2) {
+    const [owner, repo, kind, id] = parts;
+    if (kind === "releases") return as("release", `${repo} ${parts[4] ?? "releases"}`, "release");
+    if (kind === "actions") return as("link", `${repo} run`, "GitHub Actions");
+    const [icon, sign] = GITHUB_PARTS[kind] ?? [];
+    if (icon && id) return as(icon, `${repo} ${sign}${/^[0-9a-f]{40}$/.test(id) ? id.slice(0, 7) : id}`, kind === "pull" ? "pull request" : kind === "issues" ? "issue" : kind);
+    return as("link", parts.length === 2 ? repo : decodeURIComponent(parts.at(-1)), `${owner}/${repo}`);
+  }
+  if (host === "gist.github.com" && parts.length) return as("link", `gist ${parts.at(-1).slice(0, 7)}`, "gist");
+  if (/^(gist|raw)\.githubusercontent\.com$/.test(host) && parts.length) return as("link", decodeURIComponent(parts.at(-1)), host.startsWith("gist") ? "gist" : parts.slice(0, 2).join("/"));
+  if (/(^|\.)(atlassian\.net|jira\.com)$/.test(host) && parts[0] === "browse" && parts[1]) return as("jira", parts[1], "Jira issue");
+  return as("link", host, path === "/" ? "" : path);
+}
+
+const LOCAL = /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/;
+
+// One of each page, the newest link to it. A machine's own pages can't be opened from another one.
+function linksOf(list, remote) {
+  const pages = new Map();
+  for (const link of list) {
+    const page = link.url.replace(/#.*$/, "").replace(/\/$/, "");
+    if (!pages.has(page) && !(remote && LOCAL.test(link.url))) pages.set(page, { ...linkOf(link), page });
+  }
+  return [...pages.values()];
+}
+
+// What wrote.py printed, as the agent's own folder and the output, links and folders to list, newest
+// first; null when there is nothing.
+export function parseWrote(stdout, agentFolder, remote = false) {
+  let j;
+  try { j = JSON.parse(String(stdout ?? "").trim().split("\n").pop()); } catch { return null; }
+  const links = linksOf(j?.links ?? [], remote);
+  if (!j?.files?.length && !links.length) return null;
+  const home = slashes(j.home), cwd = agentFolder === j.home ? null : slashes(agentFolder ?? "");
+  const scratch = j.scratch.map(slashes);
+  const folders = new Map(), output = new Map();
+  for (const f of j.files) {
+    const path = slashes(f.path), name = base(path);
+    const pad = scratch.find((s) => path.startsWith(`${s}/`));
+    const folder = pad ?? parent(path);
+    const known = folders.get(folder);
+    if (known) known.count++;
+    else folders.set(folder, { path: folder, name: base(folder) || "/", where: pad ? "temporary" : folder === cwd ? "its own folder" : shortPath(parent(folder), home, null), at: f.at, count: 1 });
+    const one = name.replace(PICTURE, ""); // a chart's SVG and PNG are one output
+    if (OUTPUT.test(name) && !output.has(one)) output.set(one, { path, name, where: pad ? "scratchpad" : shortPath(parent(path), home, cwd), at: f.at });
+  }
+  const first = (list, n) => ({ items: list.slice(0, n), more: Math.max(0, list.length - n) });
+  return { root: slashes(agentFolder || j.home), output: first([...output.values()], SHOWN.output), links: first(links, SHOWN.links), folders: first([...folders.values()], SHOWN.folders) };
+}
+
+// A preview's size when it fills a tile's width; a tall one shows its top.
+export const fit = ({ w, h }, width) => ({ w: width, h: Math.round((h * width) / w) });

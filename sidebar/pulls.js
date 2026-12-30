@@ -81,6 +81,8 @@ export function followPulls(cx) {
   cx.timer.every(TICK, read);
 }
 
+export const pullTitle = (url) => known.find((p) => p.url === url)?.title;
+
 const open = (url) => exec("open", [url]).catch(() => {});
 const about = (p) => `${p.draft ? "draft, " : ""}${PULL_STATES[p.state].text}`;
 const glyph = (size) => svg(`mods/${MOD}/pull-request.svg`).size(size).flex_none();

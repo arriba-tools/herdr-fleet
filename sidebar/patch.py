@@ -7,11 +7,22 @@ EDITS = {
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
          'import { allTerminals, dimIdle, machineIcon, spaceMenu } from "./status.js";\n'
-         'import { pullIcon } from "./pulls.js";\n'),
+         'import { pullIcon } from "./pulls.js";\n'
+         'import { hush, place, rest, wrote } from "./files.js";\n'),
         ("    const all = terminals();\n",
          "    const all = allTerminals();\n"),
         ('      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .when(Boolean(pic)',
-         '      .on_click(() => run("pane.focus", { pane: a.pane }))\n      .on_mouse_down("right", () => spaceMenu(a.space))\n      .when(Boolean(pic)'),
+         '      .on_click(() => { hush(); run("pane.focus", { pane: a.pane }); })\n'
+         '      .on_mouse_down("right", () => { hush(); spaceMenu(a.space); })\n      .on_mouse_move(place)\n      .when(Boolean(pic)'),
+        ('      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))\n',
+         '      .when(!wrote(a.address), el => el.tooltip([a.space_name, detail, machine].filter(Boolean).join(" · ")))\n'),
+        ("        else if (this.hovered === a.address) this.hovered = null;\n        cx.notify();\n",
+         "        else if (this.hovered === a.address) this.hovered = null;\n"
+         "        rest(cx, over, { address: a.address, name: detail ?? label, space: a.space });\n        cx.notify();\n"),
+        ('      .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))\n',
+         '      .on_click(() => { hush(); run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }); })\n'
+         "      .on_mouse_move(place)\n"
+         "      .on_hover((over, cx) => rest(cx, over, { address: k.address, name: k.name || k.template || k.program?.name || k.address }))\n"),
         ("  rows(t, rail) {\n",
          "  rows(t, rail, under = null) {\n"),
         ("    const byPriority = !groupedBySpace();\n",
@@ -52,9 +63,10 @@ EDITS = {
         ('import { SpaceList } from "./spaces.js";\n',
          'import { SpaceList } from "./spaces.js";\n'
          'import { agentsTitle, anyOpen, foldAll, foldIcon, newFrame, sortBar } from "./status.js";\n'
-         'import { PullMenu, followPulls } from "./pulls.js";\n'),
+         'import { PullMenu, followPulls } from "./pulls.js";\n'
+         'import { FilesMenu } from "./filesmenu.js";\n'),
         ("this.menu = new SidebarMenu(options, cx);",
-         'this.menu = options.menu === "pulls" ? new PullMenu(options) : new SidebarMenu(options, cx);'),
+         'this.menu = options.menu === "pulls" ? new PullMenu(options) : options.menu === "files" ? new FilesMenu(options, cx) : new SidebarMenu(options, cx);'),
         ("  render() {\n    const t = theme();\n",
          "  render() {\n    newFrame();\n    const t = theme();\n"),
         ("      this.spaces = new SpaceList(cx, persist);\n",

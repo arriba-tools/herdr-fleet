@@ -1,0 +1,137 @@
+import { div, image, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { terminals } from "herdr";
+import { PREVIEWS, openFolder, openLink, preview, reveal, showOutput, toClipboard } from "./actions.js";
+import { WIDTH, close, closeStray, listsOf, onList } from "./files.js";
+import { pullTitle } from "./pulls.js";
+import { MOD } from "./status.js";
+import { ago, fit, machineOf } from "./view.js";
+
+const PAD = 10, GAP = 8, ROW_H = 27;
+const TILE_W = Math.floor((WIDTH - 2 - 2 * PAD - 2 * GAP) / 3), PICTURE_H = 92;
+const JIRA_BLUE = "#2684FF";
+const chrome = (name) => `mods/workspace-chrome/${name}.svg`;
+const own = (name) => `mods/${MOD}/${name}.svg`;
+const kindOf = (name) => name.slice(name.lastIndexOf(".") + 1).toUpperCase();
+
+// What an agent wrote, beside the sidebar.
+export class FilesMenu {
+  constructor({ agent, top, overlay }, cx) {
+    this.agent = agent;
+    this.top = top;
+    this.machine = machineOf(agent.address);
+    this.program = terminals().find((k) => k.address === agent.address)?.program;
+    cx.timer.every(100, (cx) => {
+      closeStray(overlay);
+      if (this.turn !== PREVIEWS.turn) { this.turn = PREVIEWS.turn; cx.notify(); }
+    });
+  }
+
+  copy(id, item, cx) {
+    this.copied = { id, icon: "spinner" };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      this.copied = (await toClipboard(this.machine, item)) ? { id, icon: "check" } : null;
+      cx.notify();
+      cx.timer.after(1500, (cx) => { if (this.copied?.icon === "check") { this.copied = null; cx.notify(); } });
+    });
+  }
+
+  button(t, id, icon, tip, act) {
+    return h_flex().id(id).size(20).items_center().justify_center().rounded(5).text_color(t.muted).hover((s) => s.bg(t.selected).text_color(t.foreground)).tooltip(tip)
+      .on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(svg(icon).size(12));
+  }
+
+  buttons(t, id, item) {
+    const done = this.copied?.id === id ? this.copied.icon : null;
+    return [
+      this.button(t, `${id}-copy`, done ? chrome(done) : own("copy"), done === "check" ? "Copied" : item.url ? "Copy the link" : "Copy the file", (cx) => { if (!done) this.copy(id, item, cx); }),
+      ...(this.machine || item.url ? [] : [this.button(t, `${id}-reveal`, chrome("folder"), "Show in Finder", () => { close(); reveal(item); })]),
+    ];
+  }
+
+  hover(id) {
+    return (over, cx) => { if (over) this.hot = id; else if (this.hot === id) this.hot = null; cx.notify(); };
+  }
+
+  active(id) { return this.hot === id || this.copied?.id === id; }
+
+  tile(t, item, i) {
+    const id = `output-${i}`, shot = preview(this.machine, item);
+    const size = shot && fit(shot, TILE_W - 2);
+    return v_flex().id(id).relative().w(TILE_W).flex_none().overflow_hidden().rounded(8).border_1().border_color(this.active(id) ? t.accent : t.border).bg(t.raised).cursor_pointer()
+      .tooltip(item.path)
+      .on_hover(this.hover(id))
+      .on_click(() => { close(); showOutput(this.machine, item); })
+      .child(h_flex().w_full().h(PICTURE_H).flex_none().overflow_hidden().rounded_t(7).justify_center().bg(shot?.clear ? "#ffffff" : t.background)
+        .when(!shot, (el) => el.items_center().child(div().px(7).py(2).rounded(5).bg(t.selected).text_size(11).font_semibold().text_color(t.muted).child(kindOf(item.name))))
+        .when(Boolean(shot), (el) => el.when(size.h <= PICTURE_H, (el) => el.items_center()).when(size.h > PICTURE_H, (el) => el.items_start())
+          .child(image(shot.image).w(size.w).h(size.h).rounded(7).flex_none())))
+      .child(v_flex().w_full().px(8).py(5).border_t(1).border_color(t.border)
+        .child(div().w_full().truncate().text_size(12).font_medium().child(item.name))
+        .child(h_flex().w_full().gap(4).text_size(11).text_color(t.dim)
+          .child(div().flex_1().min_w(0).truncate().child(item.where === "." ? "its own folder" : item.where))
+          .child(div().flex_none().child(ago(Date.now() - item.at)))))
+      .when(this.active(id), (el) => el.child(h_flex().absolute().top(5).right(5).gap(1).p(1).rounded(6).bg(t.popover).border_1().border_color(t.border).children(this.buttons(t, id, item))));
+  }
+
+  row(t, id, { icon, tint, name, where, note, at }, tip, act, item) {
+    return h_flex().id(id).h(ROW_H).px(8).gap(9).rounded(6).flex_none().items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip(tip).on_hover(this.hover(id)).on_click(act)
+      .child(svg(icon).size(13).flex_none().text_color(tint))
+      .child(div().flex_none().max_w(230).truncate().child(name))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
+      .when(Boolean(note), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(note)))
+      .child(h_flex().min_w(26).flex_none().justify_end().text_size(11).text_color(t.dim)
+        .children(item && this.active(id) ? this.buttons(t, id, item) : [ago(Date.now() - at)]));
+  }
+
+  link(t, item, i) {
+    const tint = { "pull-request": t.ansi2, jira: JIRA_BLUE }[item.icon] ?? t.accent;
+    return this.row(t, `link-${i}`, { ...item, icon: own(item.icon), tint, where: pullTitle(item.page) ?? item.where }, item.url, () => { close(); openLink(item.url); }, item);
+  }
+
+  folder(t, item, i) {
+    return this.row(t, `folder-${i}`, { ...item, icon: chrome("folder"), tint: t.working, note: `${item.count} file${item.count > 1 ? "s" : ""}` }, item.path,
+      () => { close(); openFolder(this.machine, item.path, this.agent.space); });
+  }
+
+  heading(t, label, { items, more }) {
+    return h_flex().h(ROW_H).px(8).gap(6).flex_none().items_center().text_size(11.5)
+      .child(div().font_semibold().text_color(t.muted).child(label))
+      .child(div().text_color(t.dim).child(more ? `${items.length} of ${items.length + more}` : String(items.length)));
+  }
+
+  render(t) {
+    const lists = listsOf(this.agent.address);
+    if (!lists) return div();
+    const { root, output, links, folders } = lists;
+    const section = (el) => el.flex_none().pt(4).pb(6).px(PAD - 8);
+    const parts = [
+      ...(output.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Output", output).px(0))
+        .child(h_flex().w_full().flex_wrap().items_start().gap(GAP).children(output.items.map((item, i) => this.tile(t, item, i))))] : []),
+      ...(links.items.length ? [section(v_flex()).child(this.heading(t, "Links", links)).children(links.items.map((item, i) => this.link(t, item, i)))] : []),
+      ...(folders.items.length ? [section(v_flex()).child(this.heading(t, "Folders", folders)).children(folders.items.map((item, i) => this.folder(t, item, i)))] : []),
+    ];
+    const pic = this.program?.icon;
+    const list = v_flex().id("wrote").w_full().min_h(0).flex_shrink(1).overflow_hidden().rounded(12).border_1().border_color(t.border).shadow_lg()
+      .bg(t.popover).text_color(t.foreground).text_size(12.5)
+      .on_hover((over, cx) => onList(cx, over))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(h_flex().h(42).flex_none().pl(PAD + 2).pr(PAD).gap(8).items_center().border_b(1).border_color(t.border)
+        .when(Boolean(pic), (el) => el.child((this.program.tint ? svg(pic).text_color(t.foreground) : image(pic)).size(15).flex_none()))
+        .child(div().min_w(0).truncate().text_size(13).font_semibold().child(this.agent.name))
+        .when(Boolean(this.machine), (el) => el.child(h_flex().flex_none().gap(5).px(7).py(2).rounded(5).bg(t.selected).text_size(11).text_color(t.muted)
+          .child(svg(chrome("server")).size(11).flex_none()).child(this.machine)))
+        .child(div().flex_1())
+        .child(div().flex_none().text_size(11.5).text_color(t.dim).child("last 7 days"))
+        .child(h_flex().id("open-root").flex_none().h(24).px(8).gap(6).items_center().rounded(6).bg(t.selected).text_size(11.5).cursor_pointer().hover((s) => s.bg(t.hover))
+          .tooltip(root).on_click(() => { close(); openFolder(this.machine, root, this.agent.space); })
+          .child(svg(chrome("folder")).size(12).flex_none().text_color(t.working)).child("Open folder")))
+      .child(v_flex().id("wrote-scroll").min_h(0).flex_shrink(1).overflow_y_scroll()
+        .children(parts.map((part, i) => (i ? part.border_t(1).border_color(t.border) : part))));
+    // The space above gives way first when the list would run off the bottom.
+    return v_flex().size_full().pb(8).child(div().id("wrote-above").h(this.top).flex_shrink(1000).min_h(8).on_mouse_down("left", close))
+      .child(list).child(div().id("wrote-below").flex_1().min_h(0).on_mouse_down("left", close));
+  }
+}

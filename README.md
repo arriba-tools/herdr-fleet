@@ -29,6 +29,7 @@ Run it again after pulling. The other scripts below are optional.
 | `⌘⇧F` | Opens or closes a Fleet pane, or in `main-fleet` shows or hides the column |
 | **Fleet pane** in the palette | Opens Fleet as a pane on the right |
 | **Fleet window** in the palette | Opens Fleet as a window, with the cards in columns |
+| Rest the pointer on an agent in the sidebar | Lists its latest output, links and folders |
 | Right-click an agent in the sidebar | Opens its space's menu: Rename, worktrees, Color and Close |
 
 ## Fleet
@@ -84,7 +85,35 @@ A profile that can't be read says why, with the `aws login` command when it is s
 - **Machine:** an agent or helper running on another machine shows a server icon; hover it for the machine's name.
 - **Pull requests:** an agent with open ones shows an icon, with a count from two up. It is red when CI fails or changes are requested on any, yellow while CI runs, green when CI passed and gray without CI. Click it to open the pull request, or a list of them.
 
+### What an agent wrote
+
+Rest the pointer on an agent or helper for half a second to list what it made in the last 7 days, newest first:
+
+- **Output:** images, PDFs, web pages, video and audio, with previews.
+- **Links:** the pages it named in its messages, such as pull requests, releases and gists.
+- **Folders:** the ones it wrote to.
+
+**Open folder** opens the agent's own folder.
+
+| Click | On this Mac | On another machine |
+|-------|-------------|--------------------|
+| Output | Opens it in its default app, or an SVG in the browser | Opens a read-only copy, up to 30 MB |
+| A link | Opens it in the browser | The same |
+| A folder | Opens it in Finder | Opens a terminal there |
+| The copy icon | Copies the file itself, to paste into Finder or a message, or a link's address | The same |
+| The folder icon | Shows the file in Finder | |
+
+Click an agent and its list stays shut until the pointer comes back. An agent that made nothing has no list.
+
+`sidebar/wrote.py` reads Claude Code's transcripts, so other agents have no list. A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands ran and the command names it or it is in the agent's folder or scratchpad. A command that changed more than 20 files there, such as a build or a checkout, counts only for the files it names.
+
+Previews and copies go to a temporary folder. `~/.config/herdr-app/fleet-previews` links to it, because Herdr shows only pictures under its own folder.
+
+### Pull requests
+
 An agent's pull requests are the ones on its branch, plus those its title or background tasks name, such as `PR 12`, `org/repo#12` or `#12`. Its helpers' pull requests count too. One worked on from another worktree is missed unless a title or task names it.
+
+### The patch
 
 A mod can import only its own files, so the script clones Herdr's sidebar to `sheet-side-fleet` and patches the copy with `sidebar/patch.py`. Run it again after a Herdr update. If the patch no longer fits, it keeps the old copy and says so. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch.
 
@@ -129,8 +158,10 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | a Python script counting tokens on each machine | every 5 min |
 | `gh api graphql` for pull requests, in the sidebar | every 2 min, and when an agent names a new one |
 | `git branch` and `git config` in each agent's folder, in the sidebar | every 5 min |
+| `sidebar/wrote.py` on an agent's machine | when the pointer rests on the agent, at most every 20 s |
+| `sips` or `qlmanage` for each output shown | when its agent's list first shows it |
 
-The token script reads only what each transcript gained since its last run, and keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet writes. Agent status comes from Herdr live. Fleet makes no network requests itself; `gh`, `curl` and `aws` do.
+The token script reads only what each transcript gained since its last run, and keeps its place in `~/.cache/herdr-fleet/usage-v1.json`, the only file Fleet keeps. Agent status comes from Herdr live. Fleet makes no network requests itself; `gh`, `curl` and `aws` do.
 
 Tag a runner with `hc label <terminal> task=... role=...`.
 
