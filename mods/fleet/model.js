@@ -538,11 +538,27 @@ export function parseJira(stdout, { me, site, now, days = 3, read = {} }) {
     const line = commentLines(said?.body)[0];
     const moved = news.find((a) => a.kind.startsWith("moved"));
     return [{ id: `jira-${key}`, type: "Jira", repo: key, title: f.summary ?? "", detail: line ? `${by.split(" ")[0]}: ${line.slice(0, 200)}` : by, updates, loud: Boolean(loud),
-      reason: (loud ?? moved ?? news[0]).kind, at: news[0].at, link: `https://${site}/browse/${key}`,
+      status: { name: f.status?.name ?? "", done }, reason: (loud ?? moved ?? news[0]).kind, at: news[0].at, link: `https://${site}/browse/${key}`,
       group: loud ? "needs" : !moved ? "comments" : done ? "finished" : "moved",
       role: f.assignee?.accountId === me ? "assigned" : f.reporter?.accountId === me ? "reported" : "watching" }];
   }).sort((a, b) => b.at - a.at);
 }
+
+// An issue's updates, newest first, with one person's within ten minutes of each other as one entry:
+// what they did in order, and the lines of each comment.
+export function visits(updates) {
+  const list = [];
+  for (const u of updates) {
+    let v = list.at(-1);
+    if (v?.by !== u.by || v.from - u.at > 10 * 60000) list.push(v = { by: u.by, at: u.at, kinds: [], comments: [] });
+    v.from = u.at;
+    v.kinds = [u.kind, ...v.kinds.filter((k) => k !== u.kind)];
+    if (u.lines.length) v.comments.unshift(u.lines);
+  }
+  return list.map(({ by, at, kinds, comments }) => ({ by, at, kinds, comments }));
+}
+
+export const initials = (name) => name.split(/\s+/).filter(Boolean).map((w) => [...w][0]).filter((_c, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase();
 
 // What the filters leave in. What needs you always shows.
 export const jiraShown = (list, view, now) => list.filter((n) => now - n.at < view.days * 86400000 && (n.loud || !view.off.includes(n.role)));

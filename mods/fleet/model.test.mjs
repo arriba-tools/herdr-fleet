@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -347,6 +347,17 @@ test("parseNotifications reads gh's list, newest first, with each page's link", 
   assert.deepEqual(list.map((n) => n.number), ["12", null, "7", null]);
   assert.equal(notificationLink({ repo: "o/r", type: "Commit", url: "https://api.github.com/repos/o/r/commits/abc" }), "https://github.com/o/r/commit/abc");
   assert.equal(parseNotifications("gh: not logged in"), null);
+});
+
+test("visits joins what one person did at about the same time", () => {
+  const u = (minutesAgo, by, kind, ...lines) => ({ by, kind, at: 1e12 - minutesAgo * 60000, lines });
+  assert.deepEqual(visits([u(0, "Ann", "moved to Closed"), u(2, "Ann", "commented", "b"), u(9, "Ann", "commented", "a"), u(30, "Ann", "commented", "old"), u(31, "Bob", "assigned to you")]), [
+    { by: "Ann", at: 1e12, kinds: ["commented", "moved to Closed"], comments: [["a"], ["b"]] },
+    { by: "Ann", at: 1e12 - 30 * 60000, kinds: ["commented"], comments: [["old"]] },
+    { by: "Bob", at: 1e12 - 31 * 60000, kinds: ["assigned to you"], comments: [] },
+  ]);
+  assert.deepEqual(visits([]), []);
+  assert.deepEqual(["Ann Lee Smith", "ann", ""].map(initials), ["AS", "A", ""]);
 });
 
 test("parseJira keeps what others really changed since you last worked on an issue", () => {

@@ -3,7 +3,7 @@ import { Scrollbar, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, openOverlay, props, setShared, settings, shared } from "herdr";
 import { GITHUB, markAllRead } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
-import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications } from "./model.js";
+import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits } from "./model.js";
 
 const ROW_H = 28;
 const HEAD_H = 38;
@@ -126,15 +126,33 @@ function notice(view, t, site, n, group, now) {
         .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
 }
 
+const did = (kinds) => kinds.map((k) => k.replace(/^(moved|assigned) to/, "$1 it to")).join(", ").replace(/, ([^,]*)$/, " and $1");
+
+function quote(t, lines) {
+  return v_flex().w_full().pl(10).gap(4).border_l(2).border_color(t.input).text_color(t.foreground)
+    .children(lines.map((line) => (line.startsWith("• ")
+      ? h_flex().w_full().items_start().gap(6).child(div().flex_none().text_color(t.dim).child("•")).child(div().flex_1().min_w(0).child(line.slice(2)))
+      : div().w_full().child(line))));
+}
+
 // The updates of the issue the pointer last rested on. They go above the rows: the list grows upward
 // from the bar, so there they move no row under the pointer.
 function issueUpdates(t, n, now) {
   const id = `updates-${n.id}`;
   return div().relative().flex_none().border_b(1).border_color(t.border)
-    .child(v_flex().id(id).max_h(Math.min(UPDATES_H, props().height - LIST_H)).px(14).py(10).gap(8).text_size(12).text_color(t.muted).overflow_y_scroll()
-      .child(div().w_full().flex_none().text_size(12.5).font_medium().text_color(t.foreground).child(`${n.repo} · ${n.title}`))
-      .children(n.updates.map((u) => v_flex().w_full().flex_none().gap(3).child(div().text_color(t.dim).child(`${u.by} · ${u.kind} · ${age(u.at, now)}`))
-        .children(u.lines.map((line) => div().w_full().child(line))))))
+    .child(v_flex().id(id).max_h(Math.min(UPDATES_H, props().height - LIST_H)).px(14).py(12).gap(12).overflow_y_scroll()
+      .child(h_flex().w_full().flex_none().items_start().gap(10)
+        .child(div().flex_1().min_w(0).text_size(14).font_semibold().child(n.title))
+        .child(div().flex_none().pt(2).text_color(t.dim).child(n.repo))
+        .child(div().flex_none().mt(1).px(7).py(1).rounded(5).text_size(11).font_medium().bg(t.selected).text_color(n.status.done ? t.done : t.foreground).child(n.status.name)))
+      .children(visits(n.updates).map((v) => h_flex().w_full().flex_none().items_start().gap(9)
+        .child(h_flex().size(24).flex_none().items_center().justify_center().rounded_full().bg(t.selected).text_size(10).font_semibold().text_color(t.muted).child(initials(v.by)))
+        .child(v_flex().flex_1().min_w(0).pt(3).gap(7)
+          .child(h_flex().w_full().gap(5)
+            .child(div().flex_none().font_medium().child(v.by))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(did(v.kinds)))
+            .child(div().flex_none().text_size(11).text_color(t.dim).child(age(v.at, now))))
+          .children(v.comments.map((lines) => quote(t, lines)))))))
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 
