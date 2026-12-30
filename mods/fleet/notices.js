@@ -9,18 +9,19 @@ const ROW_H = 28;
 const HEAD_H = 38;
 const FILTER_H = 32;
 const LIST_H = 460;
+const LIST_SHARE = 0.75; // of the bar's width
+const REST_MS = 200;
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
 
 // Each has a button in the bar and a list of its own.
 const SITES = {
-  github: { name: "GitHub", width: 720, logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
-  jira: { name: "Jira", width: 1100, logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
+  github: { name: "GitHub", logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
+  jira: { name: "Jira", logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
 };
 
 const open = (url) => exec("open", [url]).catch(() => {});
 const folded = () => shared("fleet.githubFolded") ?? ["releases"];
 const place = (n) => (n.type === "Jira" ? n.repo : n.repo.split("/").pop());
-const about = (n) => [`${n.repo} · ${n.title}`, n.detail].filter(Boolean).join("\n");
 const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
 const glyph = (n) => svg(`mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
 const read = (cx, site, items) => { cx.spawn(async (cx) => { await site.read(items); cx.notify(); }); cx.notify(); };
@@ -36,7 +37,8 @@ function problem(t, site) {
 // its foot, so the list stays by the bar as it grows and shrinks.
 function openList(id, bar, button) {
   const zoom = settings().zoom || 1;
-  const width = Math.min(SITES[id].width, bar ? bar.width / zoom - 16 : Infinity);
+  const across = bar ? bar.width / zoom : 960;
+  const width = Math.max(Math.min(560, across - 16), across * LIST_SHARE);
   const at = bar && button ? { x: Math.max(bar.x + 8 * zoom, Math.min(button.x, bar.x + bar.width - (width + 8) * zoom)), y: bar.y - (LIST_H + 6) * zoom } : "pointer";
   openOverlay({ mod: "fleet", kind: "popup", frame: "none", width, height: LIST_H, at, props: { notices: id } });
 }
@@ -72,22 +74,34 @@ export function noticeBar(view, t) {
     .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")));
 }
 
+// A comment opens once the pointer rests on its row and stays until it rests on another, since the
+// rows above move as it opens.
 function notice(view, t, site, n, group, now) {
   const hot = view.hot === n.id;
-  return h_flex().id(`notice-${n.id}`).h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
-    .tooltip(about(n))
-    .on_hover((over, cx) => { if (over) view.hot = n.id; else if (hot) view.hot = null; cx.notify(); })
+  const jira = n.type === "Jira";
+  const said = view.shown === n.id && n.lines?.length > 0;
+  const keyW = jira ? 74 : 110;
+  return v_flex().id(`notice-${n.id}`).flex_none().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+    .when(!jira, (el) => el.tooltip(`${n.repo} · ${n.title}`))
+    .on_hover((over, cx) => {
+      if (over) view.hot = n.id; else if (view.hot === n.id) view.hot = null;
+      if (over) cx.timer.after(REST_MS, (cx) => { if (view.hot === n.id) { view.shown = n.id; cx.notify(); } });
+      cx.notify();
+    })
     .on_click((_e, cx) => { open(n.link); read(cx, site, [n]); })
-    .child(glyph(n).text_color(color(t, group)))
-    .child(div().w(n.type === "Jira" ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
-    .child(h_flex().flex_1().min_w(0).gap(5)
-      .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(360)).truncate().child(n.title))
-      .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
-    .when(group !== "releases", (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
-    .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
-      .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
-        .tooltip("Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
-        .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
+    .child(h_flex().h(ROW_H).pl(24).pr(8).gap(8).items_center()
+      .child(glyph(n).text_color(color(t, group)))
+      .child(div().w(keyW).flex_none().truncate().text_color(t.muted).child(place(n)))
+      .child(h_flex().flex_1().min_w(0).gap(5)
+        .child(div().min_w(0).when(Boolean(n.detail) && !said, (el) => el.max_w(300)).truncate().child(n.title))
+        .when(Boolean(n.detail) && !said, (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
+      .when(group !== "releases", (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
+      .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
+        .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
+          .tooltip("Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
+          .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now))))
+    .when(said, (el) => el.child(v_flex().pl(24 + 13 + 8 + keyW + 8).pr(16).pb(8).gap(3).text_size(12).text_color(t.muted)
+      .children([`${n.by}:`, ...n.lines].map((line, i) => div().w_full().when(i === 0, (el) => el.text_color(t.dim)).child(line)))));
 }
 
 // Whose issues to list, each with its count, and how many days back.
@@ -122,9 +136,8 @@ export function noticeList(view, t) {
     .child(div().text_color(t.dim).child(String(g.items.length)))
     .child(div().flex_1())
     .child(link(`clear-${g.id}`, "mark all read", `Mark these ${g.items.length} read`, (cx) => read(cx, site, g.items)));
-  const rows = groups.reduce((n, g) => n + 1 + (shut.includes(g.id) ? 0 : g.items.length), 0) || 1;
   const close = () => closeOverlay(props().overlay);
-  const list = v_flex().id("notices").w_full().h(Math.min(HEAD_H + (filters ? FILTER_H : 0) + 12 + rows * ROW_H, LIST_H)).flex_none().overflow_hidden()
+  const list = v_flex().id("notices").w_full().flex_none().overflow_hidden()
     .rounded(10).border_1().border_color(t.border).shadow_lg().bg(t.popover).text_color(t.foreground).text_size(12.5)
     .child(h_flex().h(HEAD_H).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child(site.name))
@@ -133,7 +146,7 @@ export function noticeList(view, t) {
       .child(div().flex_1())
       .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); close(); })))
     .when(filters, (el) => el.child(jiraFilters(t)))
-    .child(div().id("notices-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(v_flex().p(5)
+    .child(div().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).overflow_y_scrollbar().child(v_flex().p(5)
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).px(8).items_center().text_color(t.dim).child("Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))]))));
   return v_flex().w_full().h(LIST_H).child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);

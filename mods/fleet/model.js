@@ -496,8 +496,17 @@ export const JIRA_SPANS = [1, 3, 7];
 export const jiraView = (saved) => ({ off: (saved?.off ?? []).filter((r) => JIRA_ROLES.includes(r)), days: JIRA_SPANS.includes(saved?.days) ? saved.days : 3 });
 const stamp = (s) => Date.parse(String(s ?? "").replace(/([+-]\d\d)(\d\d)$/, "$1:$2")) || 0;
 const names = (node, id) => (node?.type === "mention" && node.attrs?.id === id) || (node?.content ?? []).some((n) => names(n, id));
-const plain = (node) => (node?.type === "text" ? node.text : node?.type === "mention" ? node.attrs?.text ?? "" : (node?.content ?? []).map(plain).join(node?.type === "paragraph" ? "" : " "));
-const firstLine = (body) => (body?.content ?? []).map((n) => plain(n).trim().replace(/\s+/g, " ")).find(Boolean)?.slice(0, 200) ?? "";
+const inline = (node) => (node?.type === "text" ? node.text : node?.type === "hardBreak" ? "\n" : node?.type === "mention" || node?.type === "emoji" ? node.attrs?.text ?? ""
+  : node?.type === "inlineCard" ? node.attrs?.url ?? "" : (node?.content ?? []).map(inline).join(""));
+
+// A Jira comment's lines of text: list items get a bullet, and a table row is one line.
+export function commentLines(node) {
+  const kids = node?.content ?? [];
+  if (["paragraph", "heading", "codeBlock"].includes(node?.type)) return inline(node).split("\n").map((s) => s.trim()).filter(Boolean);
+  if (node?.type === "tableRow") return [kids.map((c) => commentLines(c).join(" ")).join(" · ")];
+  if (node?.type === "listItem") return kids.flatMap(commentLines).map((line, i) => (i || line.startsWith("• ") ? line : `• ${line}`));
+  return kids.flatMap(commentLines);
+}
 
 // A Jira search with changelogs, as one item per issue that other people changed in the last days:
 // a comment, a new status, or giving it to you. Your own later work on an issue counts as reading it.
@@ -523,9 +532,9 @@ export function parseJira(stdout, { me, site, now, days = 3, read = {} }) {
     const loud = news.find((a) => a.kind === "mentioned you") ?? news.find((a) => a.kind === "assigned to you");
     const said = loud?.body ? loud : news.find((a) => a.body);
     const by = (said ?? loud ?? news[0]).by?.displayName ?? "someone";
-    const text = said ? firstLine(said.body) : "";
+    const lines = said ? commentLines(said.body) : [];
     const moved = news.find((a) => a.kind.startsWith("moved"));
-    return [{ id: `jira-${key}`, type: "Jira", repo: key, title: f.summary ?? "", detail: text ? `${by.split(" ")[0]}: ${text}` : by, loud: Boolean(loud),
+    return [{ id: `jira-${key}`, type: "Jira", repo: key, title: f.summary ?? "", detail: lines.length ? `${by.split(" ")[0]}: ${lines[0].slice(0, 200)}` : by, by, lines, loud: Boolean(loud),
       reason: (loud ?? moved ?? news[0]).kind, at: news[0].at, link: `https://${site}/browse/${key}`,
       group: loud ? "needs" : !moved ? "comments" : done ? "finished" : "moved",
       role: f.assignee?.accountId === me ? "assigned" : f.reporter?.accountId === me ? "reported" : "watching" }];

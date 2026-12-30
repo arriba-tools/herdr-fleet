@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseSprites, spriteGroups, parseBilling, dollars, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -393,6 +393,14 @@ test("parseJira keeps what others really changed since you last worked on an iss
   assert.deepEqual(shown({ off: ["watching"], days: 3 }), ["D-1", "D-2", "D-4"]);
   assert.deepEqual(shown({ off: ["assigned", "bad"], days: 1 }), ["D-2", "D-4"]);
   assert.deepEqual(jiraView({ off: ["bad"], days: 5 }), { off: [], days: 3 });
+
+  const p = (...content) => ({ type: "paragraph", content });
+  const li = (...content) => ({ type: "listItem", content });
+  assert.deepEqual(commentLines({ type: "doc", content: [
+    p(text("one"), { type: "hardBreak" }, text("two "), { type: "mention", attrs: { text: "@me" } }), { type: "mediaSingle" }, p(),
+    { type: "bulletList", content: [li(p(text("a")), { type: "bulletList", content: [li(p(text("b")))] }), li(p(text("c")))] },
+    { type: "table", content: [{ type: "tableRow", content: [{ type: "tableHeader", content: [p(text("x"))] }, { type: "tableCell", content: [p(text("y"))] }] }] },
+  ] }), ["one", "two @me", "• a", "• b", "• c", "x · y"]);
 });
 
 test("groupNotifications puts what needs you first and releases last, leaving out empty groups", () => {
