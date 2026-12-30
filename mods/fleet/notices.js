@@ -9,13 +9,12 @@ const ROW_H = 28;
 const HEAD_H = 38;
 const FILTER_H = 32;
 const LIST_H = 460;
-const LIST_W = 720;
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
 
 // Each has a button in the bar and a list of its own.
 const SITES = {
-  github: { name: "GitHub", logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
-  jira: { name: "Jira", logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
+  github: { name: "GitHub", width: 720, logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
+  jira: { name: "Jira", width: 1100, logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
 };
 
 const open = (url) => exec("open", [url]).catch(() => {});
@@ -37,7 +36,7 @@ function problem(t, site) {
 // its foot, so the list stays by the bar as it grows and shrinks.
 function openList(id, bar, button) {
   const zoom = settings().zoom || 1;
-  const width = bar ? Math.min(LIST_W, bar.width / zoom - 16) : LIST_W;
+  const width = Math.min(SITES[id].width, bar ? bar.width / zoom - 16 : Infinity);
   const at = bar && button ? { x: Math.max(bar.x + 8 * zoom, Math.min(button.x, bar.x + bar.width - (width + 8) * zoom)), y: bar.y - (LIST_H + 6) * zoom } : "pointer";
   openOverlay({ mod: "fleet", kind: "popup", frame: "none", width, height: LIST_H, at, props: { notices: id } });
 }
@@ -82,7 +81,7 @@ function notice(view, t, site, n, group, now) {
     .child(glyph(n).text_color(color(t, group)))
     .child(div().w(n.type === "Jira" ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
     .child(h_flex().flex_1().min_w(0).gap(5)
-      .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(270)).truncate().child(n.title))
+      .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(360)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
     .when(group !== "releases", (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
     .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
