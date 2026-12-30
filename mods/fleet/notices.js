@@ -12,6 +12,7 @@ const LIST_H = 460;
 const UPDATES_H = 260;
 const LIST_SHARE = 0.75; // of the bar's width
 const REST_MS = 200;
+const JIRA_BLUE = "#2684FF";
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
 
 // Each has a button in the bar and a list of its own.
@@ -57,7 +58,7 @@ function siteButton(view, t, id) {
     .tooltip(lists ? `List what's new in ${site.name}` : `Open ${site.name}`)
     .on_mouse_down("left", (e) => { view.button = e.bounds ?? null; })
     .on_click(() => (lists ? openList(id, view.bar, view.button) : open(site.url())))
-    .child(svg(site.logo).size(14).flex_none().text_color(top ? t.foreground : t.dim))
+    .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
     .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
@@ -89,7 +90,7 @@ function notice(view, t, site, n, group, now) {
       cx.notify();
     })
     .on_click((_e, cx) => { open(n.link); read(cx, site, [n]); })
-    .child(glyph(n).text_color(color(t, group)))
+    .child(glyph(n).text_color(jira ? JIRA_BLUE : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
