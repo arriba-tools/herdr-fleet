@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts Fleet's GitHub bar, your unread notifications, under the layout's terminals, level with the
-# sidebar's footer. --undo takes it out.
+# sidebar's footer, and shows agents there instead of in Herdr's popups. --undo takes it out.
 set -eu
 APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 undo=false
@@ -19,6 +19,7 @@ jq --argjson bar "$bar" --argjson undo "$undo" '
     elif .id? == "work" then .children |= (without | map(if .id? == "work-bottom" then (if $undo then del(.hidden) else .hidden = true end) else . end))
     elif .id? == "sheet" then .children |= (map(if .id? == "center" then .children | without | .[] else . end)
       | map(if .id? == "main" and ($undo | not) then {id: "center", type: "column", resizable: false, children: [., $bar]} else . end))
-    else . end)' "$layout" > "$layout.next"
+    else . end)
+  | if $undo then (if .toast? == "fleet-toast" then del(.toast) else . end) else .toast //= "fleet-toast" end' "$layout" > "$layout.next"
 mv "$layout.next" "$layout"
 $undo && echo "$name has no GitHub bar" || echo "$name shows GitHub notifications under its terminals"

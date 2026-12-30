@@ -1,9 +1,10 @@
 #!/bin/sh
-# Copies the fleet mod into the Herdr app, binds cmd-shift-f to a Fleet pane, and checks it.
+# Copies the fleet mods into the Herdr app, binds cmd-shift-f to a Fleet pane, and checks it.
 # Herdr reloads a mod when its files change, so this also updates a running window.
 set -eu
 
-src=$(cd "$(dirname "$0")/.." && pwd)/mods/fleet
+mods=$(cd "$(dirname "$0")/.." && pwd)/mods
+src=$mods/fleet
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 dest=$app/mods/fleet
 
@@ -13,6 +14,9 @@ if [ -L "$dest" ]; then
 fi
 mkdir -p "$dest"
 rsync -a --exclude '*.test.mjs' --exclude '*.d.ts' --exclude jsconfig.json "$src/" "$dest/"
+mkdir -p "$app/mods/fleet-toast"
+rsync -a "$mods/fleet-toast/" "$app/mods/fleet-toast/"
+cp "$app/mods/toast/main.js" "$app/mods/fleet-toast/toast.js"
 
 keys=$app/keys.json
 pane='{"command":"pane.split","args":{"direction":"right","mod":"fleet"}}'
@@ -28,3 +32,4 @@ elif [ "$bound" != "$(printf '%s' "$pane" | jq -c .)" ]; then
 fi
 
 herdr-app check "$dest"
+herdr-app check "$app/mods/fleet-toast"

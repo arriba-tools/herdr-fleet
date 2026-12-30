@@ -22,7 +22,7 @@ Run it again after pulling. The other scripts below are optional.
 | [`scripts/install.sh`](#fleet) | Installs or updates Fleet, and binds `⌘⇧F` to a Fleet pane |
 | [`scripts/dock.sh [LAYOUT]`](#always-visible) | Copies the main layout to `LAYOUT`, `main-fleet` by default, with a Fleet column |
 | [`scripts/sidebar.sh [--undo] [LAYOUT]`](#agents-by-status) | Lists agents by status, with usage, in that layout's sidebar |
-| [`scripts/github.sh [--undo] [LAYOUT]`](#notifications-bar) | Adds the notifications bar to that layout |
+| [`scripts/github.sh [--undo] [LAYOUT]`](#notifications-bar) | Adds the notifications bar to that layout, in place of Herdr's popups for agents |
 
 | In Herdr | Does |
 |----------|------|
@@ -98,7 +98,7 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 
 When something new arrives, its button pulses for a few seconds, in red if it needs you, then stays tinted with a count such as **2 new** and the newest title until you open the list. New rows have a dot there. An agent you are looking at doesn't count as new.
 
-The agents button lists the ones that need you, then the ones that finished while you weren't looking, each with the end of what it said. Rest the pointer on one to read its whole last message above the list, or the question or usage limit it stopped at. Click it to go to the agent, or its × to dismiss it until its status changes again.
+The agents button lists the ones that need you, then the ones that finished while you weren't looking, each with the end of what it said. Rest the pointer on one to read its whole last message above the list, or the question or usage limit it stopped at. Click it to go to the agent, or its × to dismiss it until its status changes again. `github.sh` also turns off Herdr's popups for these agents, but not its sounds. Helpers without a tab of their own aren't in the list, so they keep their popups, as does everything else. `install.sh` copies Herdr's popup for this, so run it again after a Herdr update.
 
 The GitHub button groups notifications. When there is nothing new, click it to open the site:
 
