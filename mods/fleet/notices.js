@@ -25,6 +25,7 @@ const SITES = {
 const open = (url) => exec("open", [url]).catch(() => {});
 const folded = () => shared("fleet.githubFolded") ?? ["releases"];
 const place = (n) => (n.type === "Jira" ? n.repo : n.repo.split("/").pop());
+const number = (n) => (n.number ? `#${n.number}` : "");
 const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
 const glyph = (n) => svg(`mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
 const read = (cx, site, items) => { cx.spawn(async (cx) => { await site.read(items); cx.notify(); }); cx.notify(); };
@@ -84,7 +85,7 @@ function siteButton(view, t, id) {
     .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
       .children(groups.map((g) => div().flex_none().text_color(color(t, g.id)).child(g.brief)))
-      .child(div().flex_none().text_color(t.dim).child(place(top)))
+      .child(div().flex_none().text_color(t.dim).child([place(top), number(top)].filter(Boolean).join(" ")))
       .child(div().flex_1().min_w(0).truncate().child(top.title))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(age(top.at, Date.now()))));
 }
@@ -104,7 +105,7 @@ function notice(view, t, site, n, group, now) {
   const updates = n.updates?.length ?? 0;
   return h_flex().id(`notice-${n.id}`).h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
     .when(updates > 0 && view.shown === n.id, (el) => el.bg(t.selected))
-    .when(!jira, (el) => el.tooltip(`${n.repo} · ${n.title}`))
+    .when(!jira, (el) => el.tooltip(`${n.repo}${number(n)} · ${n.title}`))
     .on_hover((over, cx) => {
       if (over) view.hot = n.id; else if (view.hot === n.id) view.hot = null;
       if (over) cx.timer.after(REST_MS, (cx) => { if (view.hot === n.id) { view.shown = n.id; cx.notify(); } });
@@ -113,6 +114,7 @@ function notice(view, t, site, n, group, now) {
     .on_click((_e, cx) => { open(n.link); read(cx, site, [n]); })
     .child(glyph(n).text_color(jira ? JIRA_BLUE : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
+    .when(!jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))

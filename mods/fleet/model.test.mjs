@@ -344,6 +344,7 @@ test("parseNotifications reads gh's list, newest first, with each page's link", 
     ["4", "new thing", "https://github.com/o/r/issues/7"],
     ["1", "watching", "https://github.com/o/r/releases"],
   ]);
+  assert.deepEqual(list.map((n) => n.number), ["12", null, "7", null]);
   assert.equal(notificationLink({ repo: "o/r", type: "Commit", url: "https://api.github.com/repos/o/r/commits/abc" }), "https://github.com/o/r/commit/abc");
   assert.equal(parseNotifications("gh: not logged in"), null);
 });
