@@ -80,13 +80,12 @@ export class FilesMenu {
       .when(this.active(id), (el) => el.child(h_flex().absolute().top(5).right(5).gap(1).p(1).rounded(6).bg(t.popover).border_1().border_color(t.border).children(this.buttons(t, id, item))));
   }
 
-  row(t, id, { icon, tint, name, where, note, at }, tip, act, item) {
+  row(t, id, { icon, tint, name, where, at }, tip, act, item) {
     return h_flex().id(id).h(ROW_H).px(8).gap(9).rounded(6).flex_none().items_center().cursor_pointer().hover((s) => s.bg(t.hover))
       .tooltip(tip).on_hover(this.hover(id)).on_click(act)
       .child(svg(icon).size(13).flex_none().text_color(tint))
       .child(div().flex_none().max_w(230).truncate().child(name))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
-      .when(Boolean(note), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(note)))
       .child(h_flex().min_w(26).flex_none().justify_end().text_size(11).text_color(t.dim)
         .children(item && this.active(id) ? this.buttons(t, id, item) : [ago(Date.now() - at)]));
   }
@@ -97,8 +96,10 @@ export class FilesMenu {
   }
 
   folder(t, item, i) {
-    return this.row(t, `folder-${i}`, { ...item, icon: chrome("folder"), tint: t.working, note: `${item.count} file${item.count > 1 ? "s" : ""}` }, item.path,
-      () => this.leave(() => openFolder(this.machine, item.path, this.agent.space)));
+    return h_flex().id(`folder-${i}`).h(24).max_w(220).px(8).gap(6).flex_none().items_center().rounded(6).bg(t.raised).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
+      .tooltip(item.path).on_click(() => this.leave(() => openFolder(this.machine, item.path, this.agent.space)))
+      .child(svg(chrome("folder")).size(12).flex_none().text_color(t.working))
+      .child(div().min_w(0).truncate().text_size(12).child(item.name));
   }
 
   heading(t, label, { items, more }) {
@@ -116,7 +117,8 @@ export class FilesMenu {
       ...(output.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Output", output).px(0))
         .child(h_flex().w_full().flex_wrap().items_start().gap(GAP).children(output.items.map((item, i) => this.tile(t, item, i))))] : []),
       ...(links.items.length ? [section(v_flex()).child(this.heading(t, "Links", links)).children(links.items.map((item, i) => this.link(t, item, i)))] : []),
-      ...(folders.items.length ? [section(v_flex()).child(this.heading(t, "Folders", folders)).children(folders.items.map((item, i) => this.folder(t, item, i)))] : []),
+      ...(folders.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Folders", folders).px(0))
+        .child(h_flex().w_full().flex_wrap().gap(6).children(folders.items.map((item, i) => this.folder(t, item, i))))] : []),
     ];
     const pic = this.program?.icon;
     const list = v_flex().id("wrote").w_full().min_h(0).flex_shrink(1).overflow_hidden().rounded(12).border_1().border_color(t.border).shadow_lg()

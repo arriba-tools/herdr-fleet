@@ -91,7 +91,7 @@ Rest the pointer on an agent or helper for half a second to list what it made in
 
 - **Output:** images, PDFs, web pages, video and audio, with previews.
 - **Links:** the pages it named in its messages, such as pull requests, releases and gists.
-- **Folders:** the ones it wrote to.
+- **Folders:** the ones it wrote to. Point at one for its full path.
 
 **Open folder** opens the agent's own folder.
 

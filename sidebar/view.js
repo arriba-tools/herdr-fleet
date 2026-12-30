@@ -191,19 +191,16 @@ export function parseWrote(stdout, agentFolder, remote = false) {
   if (!j?.files?.length && !links.length) return null;
   const home = slashes(j.home), cwd = agentFolder === j.home ? null : slashes(agentFolder ?? "");
   const scratch = j.scratch.map(slashes);
-  const folders = new Map(), output = new Map();
+  const folders = new Set(), output = new Map();
   for (const f of j.files) {
     const path = slashes(f.path), name = base(path);
     const pad = scratch.find((s) => path.startsWith(`${s}/`));
-    const folder = pad ?? parent(path);
-    const known = folders.get(folder);
-    if (known) known.count++;
-    else folders.set(folder, { path: folder, name: base(folder) || "/", where: pad ? "temporary" : folder === cwd ? "its own folder" : shortPath(parent(folder), home, null), at: f.at, count: 1 });
+    folders.add(pad ?? parent(path));
     const one = name.replace(PICTURE, ""); // a chart's SVG and PNG are one output
     if (OUTPUT.test(name) && !output.has(one)) output.set(one, { path, name, where: pad ? "scratchpad" : shortPath(parent(path), home, cwd), at: f.at });
   }
   const first = (list, n) => ({ items: list.slice(0, n), more: Math.max(0, list.length - n) });
-  return { root: slashes(agentFolder || j.home), output: first([...output.values()], SHOWN.output), links: first(links, SHOWN.links), folders: first([...folders.values()], SHOWN.folders) };
+  return { root: slashes(agentFolder || j.home), output: first([...output.values()], SHOWN.output), links: first(links, SHOWN.links), folders: first([...folders].map((path) => ({ path, name: base(path) || "/" })), SHOWN.folders) };
 }
 
 // A preview's size when it fills a tile's width; a tall one shows its top.
