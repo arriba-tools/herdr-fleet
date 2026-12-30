@@ -529,13 +529,13 @@ export function parseJira(stdout, { me, site, now, read = {} }) {
 const LOUD = new Set(["review requested", "mentioned", "team mentioned", "assigned", "approval requested", "security alert"]);
 const NOTICES = [
   { id: "needs", label: "Needs you", brief: ["needs you", "need you"], has: (n) => n.loud || LOUD.has(n.reason) },
-  { id: "jira", label: "Jira", brief: ["Jira", "Jira"], has: (n) => n.type === "Jira" },
+  { id: "jira", label: "Updates", brief: ["update", "updates"], has: (n) => n.type === "Jira" },
   { id: "releases", label: "Releases", brief: ["release", "releases"], has: (n) => n.type === "Release" },
   { id: "yours", label: "Yours", brief: ["yours", "yours"], has: (n) => n.reason === "your thread" || n.reason === "CI" },
   { id: "following", label: "Following", brief: ["following", "following"], has: () => true },
 ];
 
-// Notifications in the groups that have any: what needs you, Jira, yours, what you follow, then releases.
+// Notifications in the groups that have any: what needs you, Jira's updates, yours, what you follow, then releases.
 export function groupNotifications(list) {
   const groups = NOTICES.map((g) => ({ ...g, items: [] }));
   for (const n of list) groups.find((g) => g.has(n)).items.push(n);

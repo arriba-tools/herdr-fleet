@@ -104,10 +104,10 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 
 ## Notifications bar
 
-`github.sh` adds a bar under the terminals of `main-fleet` with your unread GitHub notifications and recent Jira changes: how many each group has, then the newest that matters most. Click it for the list:
+`github.sh` adds a bar under the terminals of `main-fleet` with a button for your unread GitHub notifications and one for recent Jira changes. Each shows how many are in each group, then the newest that matters most. Click one for its list, or, when there is nothing new, to open the site:
 
 - **Needs you:** review requests, mentions, assignments and security alerts, in red.
-- **Jira:** other people's comments and status changes on issues you are assigned, reported or watch.
+- **Updates:** in Jira, other people's comments and status changes on issues you are assigned, reported or watch.
 - **Yours:** your own threads and CI runs.
 - **Following:** the rest, except releases.
 - **Releases:** folded until you click the group, as any group can be.

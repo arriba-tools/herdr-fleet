@@ -388,6 +388,6 @@ test("groupNotifications puts what needs you first and releases last, leaving ou
   assert.deepEqual(groups.map((g) => [g.id, g.items.map((x) => x.id)]), [["needs", [3, 5, 6]], ["yours", [4, 7]], ["following", [2]], ["releases", [1]]]);
   assert.deepEqual(groups.map((g) => g.brief), ["3 need you", "2 yours", "1 following", "1 release"]);
   assert.deepEqual(groupNotifications([n(1, "mentioned")]).map((g) => g.brief), ["1 needs you"]);
-  assert.deepEqual(groupNotifications([n(1, "commented", "Jira"), { ...n(2, "mentioned you", "Jira"), loud: true }]).map((g) => [g.brief, g.items[0].id]), [["1 needs you", 2], ["1 Jira", 1]]);
+  assert.deepEqual(groupNotifications([n(1, "commented", "Jira"), { ...n(2, "mentioned you", "Jira"), loud: true }]).map((g) => [g.brief, g.items[0].id]), [["1 needs you", 2], ["1 update", 1]]);
   assert.deepEqual(groupNotifications([]), []);
 });
