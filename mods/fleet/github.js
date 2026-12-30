@@ -2,7 +2,7 @@ import { exec } from "herdr";
 import { parseNotifications } from "./model.js";
 
 export const GITHUB_EVERY = 60000;
-// turn counts changes, so the bar and the list can follow each other's.
+// turn counts changes, for the bar and the list to follow.
 export const GITHUB = { list: null, at: 0, error: null, refused: null, turn: 0 };
 let started = 0;
 // Threads marked read here, kept out until GitHub's list catches up.

@@ -7,7 +7,8 @@ import { USAGE, readUsage } from "./usage.js";
 import { SPRITES, readSprites, readBilling } from "./sprites.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
-import { githubBar, githubList } from "./notices.js";
+import { JIRA, readJira } from "./jira.js";
+import { noticeBar, noticeList } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
@@ -65,14 +66,17 @@ export default class Fleet extends View {
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
 
-  // The GitHub bar, and the list it opens.
+  // The bar of GitHub and Jira notifications, and the list it opens.
   initGithub(cx) {
     this.mode = props()?.notices ? "notices" : "github";
     if (checking()) return;
-    const poll = (cx) => cx.spawn(async (cx) => { if (await readGithub()) cx.notify(); });
-    poll(cx);
+    const poll = () => { readGithub(); readJira(); };
+    poll();
     cx.timer.every(15000, poll);
-    cx.timer.every(500, (cx) => { if (GITHUB.turn !== this.turn) { this.turn = GITHUB.turn; cx.notify(); } });
+    cx.timer.every(500, (cx) => {
+      const turn = GITHUB.turn + JIRA.turn;
+      if (turn !== this.turn) { this.turn = turn; cx.notify(); }
+    });
   }
 
   initUsage(cx) {
@@ -218,8 +222,8 @@ export default class Fleet extends View {
   render() {
     const t = theme();
     if (this.mode === "usage") return this.usageView(t);
-    if (this.mode === "github") return githubBar(this, t);
-    if (this.mode === "notices") return githubList(this, t);
+    if (this.mode === "github") return noticeBar(this, t);
+    if (this.mode === "notices") return noticeList(this, t);
     const c = conf();
     let cards = this.list ? fleet(this.list, terminals()) : [];
     if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");

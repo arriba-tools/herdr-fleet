@@ -1,8 +1,8 @@
 # herdr-fleet
 
-[Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents, Fly sprites and EC2 instances, a sidebar of agents by status with Claude usage, and a GitHub notifications bar.
+[Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents, Fly sprites and EC2 instances, a sidebar of agents by status with Claude usage, and a bar of GitHub and Jira notifications.
 
-![Agents by status and Claude usage in the sidebar, machine cards and sprites in Fleet, GitHub notifications under the terminals](docs/screenshot.png)
+![Agents by status and Claude usage in the sidebar, machine cards and sprites in Fleet, notifications under the terminals](docs/screenshot.png)
 
 ## Install
 
@@ -22,7 +22,7 @@ Run it again after pulling. The other scripts below are optional.
 | [`scripts/install.sh`](#fleet) | Installs or updates Fleet, and binds `⌘⇧F` to a Fleet pane |
 | [`scripts/dock.sh [LAYOUT]`](#always-visible) | Copies the main layout to `LAYOUT`, `main-fleet` by default, with a Fleet column |
 | [`scripts/sidebar.sh [--undo] [LAYOUT]`](#agents-by-status) | Lists agents by status, with usage, in that layout's sidebar |
-| [`scripts/github.sh [--undo] [LAYOUT]`](#github-bar) | Adds the GitHub bar to that layout |
+| [`scripts/github.sh [--undo] [LAYOUT]`](#notifications-bar) | Adds the notifications bar to that layout |
 
 | In Herdr | Does |
 |----------|------|
@@ -102,16 +102,19 @@ A mod can import only its own files, so the script clones Herdr's sidebar to `sh
 
 Below the agents, each Claude account's 7-day and 5-hour limits, with time to reset and a bar that turns amber at 70% and red at 90%. Then tokens today and over 7 days across every machine, with a bar per day. Limits come from `~/.claude/statusline.sh`, which saves each session's to `/tmp/statusline-limits-<account>`, named by `CLAUDE_ALIAS`. An idle session keeps saving its last request's limits, so each account shows the highest reading of its latest window from any machine.
 
-## GitHub bar
+## Notifications bar
 
-`github.sh` adds a bar under the terminals of `main-fleet` with your unread GitHub notifications: how many each group has, then the newest that matters most. Click it for the list:
+`github.sh` adds a bar under the terminals of `main-fleet` with your unread GitHub notifications and recent Jira changes: how many each group has, then the newest that matters most. Click it for the list:
 
 - **Needs you:** review requests, mentions, assignments and security alerts, in red.
+- **Jira:** other people's comments and status changes on issues you are assigned, reported or watch.
 - **Yours:** your own threads and CI runs.
 - **Following:** the rest, except releases.
 - **Releases:** folded until you click the group, as any group can be.
 
-Click a notification to open it, or its × to dismiss it; either marks it read, as **mark all read** does for a group. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50.
+Click a notification to open it, or its × to dismiss it; either marks it read, as **mark all read** does for a group. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub.
+
+Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. Each issue has one row, for the last 3 days. Edits to other fields, such as the sprint or priority, and changes by apps don't count. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again.
 
 Run `github.sh` again if your bar still runs under Fleet too.
 
@@ -122,6 +125,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `hc machine ls --json` | every 30 s |
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
 | `gh api notifications` | every minute |
+| `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | `fly sprites list --json` | every 15 min |
 | `fly billing` and `fly billing usage` | every hour |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
