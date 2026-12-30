@@ -1,6 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, exec, openOverlay, props, setShared, settings, shared } from "herdr";
+import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared } from "herdr";
+import { AGENTS, agentList, dismissAgents } from "./agents.js";
 import { GITHUB, markAllRead } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
 import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits } from "./model.js";
@@ -20,6 +21,8 @@ const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release",
 
 // Each has a button in the bar and a list of its own.
 const SITES = {
+  agents: { name: "Agents", logo: "icons/agent.svg", at: AGENTS, list: agentList, quiet: "none waiting", read: dismissAgents,
+    go: (n) => { run("agent.focus", { terminal: n.address }); closeList(); } },
   github: { name: "GitHub", logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
   jira: { name: "Jira", logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
 };
@@ -29,8 +32,8 @@ const folded = () => shared("fleet.githubFolded") ?? ["releases"];
 const place = (n) => (n.type === "Jira" ? n.repo : n.repo.split("/").pop());
 const number = (n) => (n.number ? `#${n.number}` : "");
 const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
-const stateColor = (t, { state, done }) => (state ? STATES[state] ?? t.muted : done ? t.done : t.foreground);
-const glyph = (n) => svg(`mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
+const stateColor = (t, { state, done }) => (state ? STATES[state] ?? t[state] ?? t.muted : done ? t.done : t.foreground);
+const glyph = (n) => svg(n.type === "Agent" ? "icons/agent.svg" : `mods/fleet/${ICONS[n.type] ?? "bell"}.svg`).size(13).flex_none();
 const read = (cx, site, items) => { cx.spawn(async (cx) => { await site.read(items); cx.notify(); }); cx.notify(); };
 
 function problem(t, site) {
@@ -77,19 +80,19 @@ function siteButton(view, t, id) {
   const groups = groupNotifications(list ?? []);
   const top = groups[0]?.items[0];
   const lists = Boolean(top) || (id === "jira" && Boolean(list)); // Jira's list also holds its filters
-  return h_flex().id(`bar-${id}`).min_w(0).h(24).px(6).gap(10).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+  return h_flex().id(`bar-${id}`).min_w(0).overflow_hidden().h(24).px(6).gap(10).items_center().rounded(6).when(lists || Boolean(site.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
     .when(Boolean(top), (el) => el.flex_1())
-    .when(!lists, (el) => el.tooltip(`Open ${site.name}`))
+    .when(!lists && Boolean(site.url), (el) => el.tooltip(`Open ${site.name}`))
     .on_mouse_move((e) => { view.button = e.bounds; })
     .on_hover((over, cx) => track(id, cx, over, () => { if (lists) openList(id, view.bar, view.button); }))
-    .on_click(() => (lists ? openList(id, view.bar, view.button) : open(site.url())))
+    .on_click(() => { if (lists) openList(id, view.bar, view.button); else if (site.url) open(site.url()); })
     .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
-    .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? "nothing new" : "reading…")))
+    .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? site.quiet ?? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
       .children(groups.map((g) => div().flex_none().text_color(color(t, g.id)).child(g.brief)))
-      .child(div().flex_none().text_color(t.dim).child([place(top), number(top)].filter(Boolean).join(" ")))
-      .child(div().flex_1().min_w(0).truncate().child(top.title))
+      .child(div().min_w(0).truncate().text_color(t.dim).child([place(top), number(top)].filter(Boolean).join(" ")))
+      .child(div().flex_1().min_w(40).truncate().child(top.title))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(age(top.at, Date.now()))));
 }
 
@@ -98,6 +101,8 @@ export function noticeBar(view, t) {
   return h_flex().id("notice-bar").size_full().px(6).gap(6).items_center().bg(t.background).border_t(1).border_color(t.border)
     .text_size(12).text_color(t.foreground)
     .on_mouse_move((e) => { view.bar = e.bounds; })
+    .child(siteButton(view, t, "agents"))
+    .child(div().w(1).h(16).flex_none().bg(t.border))
     .child(siteButton(view, t, "github"))
     .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")));
 }
@@ -114,10 +119,10 @@ function notice(view, t, site, n, group, now) {
       if (over) cx.timer.after(REST_MS, (cx) => { if (view.hot === n.id) { view.shown = n.id; cx.notify(); } });
       cx.notify();
     })
-    .on_click((_e, cx) => { open(n.link); read(cx, site, [n]); })
+    .on_click((_e, cx) => { if (site.go) return site.go(n); open(n.link); read(cx, site, [n]); })
     .child(glyph(n).text_color(jira ? JIRA_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
-    .when(!jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
+    .when(n.type !== "Agent" && !jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
@@ -125,7 +130,7 @@ function notice(view, t, site, n, group, now) {
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
     .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
       .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
-        .tooltip("Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
+        .tooltip(site.go ? "Dismiss" : "Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(cx, site, [n]); })
         .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
 }
 
@@ -193,7 +198,7 @@ export function noticeList(view, t) {
   const all = site.list() ?? [];
   const many = all.length >= 50 ? "+" : ""; // 50 are read at most
   const updates = all.reduce((sum, n) => sum + (n.updates?.length ?? 0), 0);
-  const total = filters && updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : `${all.length}${many} new`;
+  const total = site.go ? `${all.length} waiting` : filters && updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : `${all.length}${many} new`;
   const shown = all.find((n) => n.id === view.shown && n.updates?.length);
   const groups = groupNotifications(all);
   const link = (id, label, tip, act) => div().id(id).flex_none().px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
@@ -204,7 +209,7 @@ export function noticeList(view, t) {
     .child(div().font_medium().text_color(g.id === "needs" ? t.blocked : t.muted).child(g.label))
     .child(div().text_color(t.dim).child(String(g.items.length)))
     .child(div().flex_1())
-    .child(link(`clear-${g.id}`, "mark all read", `Mark these ${g.items.length} read`, (cx) => read(cx, site, g.items)));
+    .child(link(`clear-${g.id}`, site.go ? "dismiss all" : "mark all read", `${site.go ? "Dismiss" : "Mark"} these ${g.items.length}${site.go ? "" : " read"}`, (cx) => read(cx, site, g.items)));
   const list = v_flex().id("notices").w_full().flex_none().overflow_hidden()
     .on_hover((over, cx) => track("list", cx, over))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // a press would drag the window
@@ -214,7 +219,7 @@ export function noticeList(view, t) {
       .child(div().text_size(11.5).text_color(t.dim).child(total))
       .children(problem(t, site))
       .child(div().flex_1())
-      .child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); closeList(); })))
+      .when(Boolean(site.url), (el) => el.child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); closeList(); }))))
     .when(Boolean(shown), (el) => el.child(summary(t, shown, now)))
     .child(div().relative().child(v_flex().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).p(5).overflow_y_scroll()
       .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))

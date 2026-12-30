@@ -7,6 +7,7 @@ import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
+import { AGENTS, readAgents } from "./agents.js";
 import { noticeBar, noticeList } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
@@ -59,7 +60,7 @@ export default class Fleet extends View {
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
 
-  // The bar of GitHub and Jira notifications, and the list it opens.
+  // The bar of agents and of GitHub and Jira notifications, and the list it opens.
   initGithub(cx) {
     this.mode = props()?.notices ? "notices" : "github";
     if (checking()) return;
@@ -67,7 +68,8 @@ export default class Fleet extends View {
     poll();
     cx.timer.every(15000, poll);
     cx.timer.every(500, (cx) => {
-      const turn = GITHUB.turn + JIRA.turn;
+      readAgents();
+      const turn = GITHUB.turn + JIRA.turn + AGENTS.turn;
       if (turn !== this.turn) { this.turn = turn; cx.notify(); }
     });
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, base64, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, gpuTip, diskFree, diskTip } from "./model.js";
 
 const shell = (address, fg = "zsh") => ({
   address, state: "live", status: null, program: { agent: false, shell: true, name: "zsh" },
@@ -330,6 +330,28 @@ test("parseThreads gives each thread's state and what others did since you read 
   assert.deepEqual([d.status, d.facts, d.updates[0].lines], [{ name: "Closed", state: "merged" }, null, ["1", "2", "3", "4", "…"]]);
   assert.deepEqual(e, {});
   assert.equal(parseThreads("gh: no", items), null);
+});
+
+test("lastWords takes the last message, or the question of an open dialog", () => {
+  const rule = "─".repeat(40);
+  const text = ["⏺ Old message", "", "⏺ Bash(ls)", "  ⎿  a", "", "⏺ It is out, and the fix", "  version is correct.", "", "  - one that", "    wraps", "  - two", "  ┌──┐", "  │ x│", "  1. first", "", "  Want me to close it?", "", "✻ Crunched for 13s", "", rule, "❯ ", rule, "    me | repo"];
+  const words = ["It is out, and the fix version is correct.", "• one that wraps", "• two", "1. first", "Want me to close it?"];
+  assert.deepEqual(lastWords(text.join("\n")), words);
+  assert.deepEqual(lastWords(text.join("\n"), true), words, "no dialog open");
+  assert.deepEqual(lastWords(["⏺ Done", "⏺ Background command \"x\" completed", rule].join("\n")), ["Done"]);
+  assert.deepEqual(lastWords(["⏺ Bash(rm x)", rule, " Bash command", "", "   rm x", " Do you want to proceed?", " ❯ 1. Yes", "   2. No"].join("\n"), true), ["Bash command", "rm x Do you want to proceed?"]);
+  assert.deepEqual(lastWords(["● Saved it.   │", "              │", "  Ran 2 shell commands", "✻ Baked"].join("\n")), ["Saved it."]);
+  assert.deepEqual(lastWords(["● Saved it.", `${" ".repeat(60)}+48 files edited`, "▔".repeat(40), "   What do you want to do?", "", "   ❯ 1. Stop", "     2. Wait", "[hc] only its screen"].join("\n"), true), ["What do you want to do?"]);
+  assert.deepEqual(lastWords(["● Waiting.", "  ⎿  You've hit your weekly limit · resets Dec 31, 1am", "", "▔".repeat(40), "  What do you want to do?", "  ❯ 1. Stop"].join("\n"), true), ["You've hit your weekly limit · resets Dec 31, 1am"]);
+  assert.deepEqual([lastWords("$ ls\nfile"), lastWords(null)], [[], []]);
+});
+
+test("agentNotices lists blocked and finished agents until dismissed in that state", () => {
+  const a = (address, status, since, extra) => ({ address, status, since, seq: 1, space_name: "repo", title: "✳ Fix it", tab_name: "1", program: { name: "Claude Code" }, ...extra });
+  const list = [a("t1", "done", 100), a("t2", "blocked", 50, { pane_name: "api" }), a("t3", "working", 300), a("t4", "idle", 400), a("t5", "done", null, { title: "" })];
+  assert.deepEqual(agentNotices(list).map((n) => [n.id, n.title, n.status.name]), [["agent-t1@100", "Fix it", "Ready"], ["agent-t2@50", "api", "Needs you"], ["agent-t5@1", "1", "Ready"]]);
+  assert.deepEqual(groupNotifications(agentNotices(list)).map((g) => g.brief), ["1 needs you", "2 ready"]);
+  assert.deepEqual(agentNotices(list, { t1: "agent-t1@100", t2: "agent-t2@40" }).map((n) => n.address), ["t2", "t5"]);
 });
 
 test("visits joins what one person did at about the same time", () => {

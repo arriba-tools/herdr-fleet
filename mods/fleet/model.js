@@ -441,6 +441,53 @@ export function parseNotifications(stdout) {
   }).sort((a, b) => b.at - a.at);
 }
 
+const RULE = /^\s*[─━▔]{10,}/;
+const MESSAGE = /^[⏺●•] /;
+// Claude Code's own lines under a message: a tool's output, a count of what it ran, a hint at the right edge.
+const ASIDE = /^\s*⎿|^\s+(Ran|Read|Searched for|Recalled|Wrote) \d+ (shell command|file|pattern|memor)|^\s{30,}\S/;
+
+// What an agent said last, from its terminal's text, as lines with its wrapping undone; tables are
+// left out. With `asking`, the question of the dialog it has open, or the usage limit it hit.
+export function lastWords(text, asking = false) {
+  const rows = String(text ?? "").split("\n").filter((s) => !s.startsWith("[hc] ")).map((s) => s.replace(/\s*│?\s*$/, ""));
+  let from = -1, to = rows.length;
+  if (asking) {
+    to = rows.findLastIndex((s) => /^[\s│]*❯?\s*1\. /.test(s));
+    from = to < 0 ? -1 : rows.findLastIndex((s, i) => i < to && RULE.test(s));
+    const limit = rows.slice(Math.max(0, from - 6), Math.max(0, from)).join("\n").match(/You've hit your .*limit.*/);
+    if (limit) return [limit[0]];
+  }
+  if (from < 0) {
+    from = rows.findLastIndex((s) => MESSAGE.test(s) && !/^. (\w+\(|Background command)/.test(s));
+    if (from < 0) return [];
+    to = rows.findIndex((s, i) => i > from && (RULE.test(s) || ASIDE.test(s) || /^[✻✽✶✢⏺●•❯›]/.test(s)));
+    if (to < 0) to = rows.length;
+    rows[from] = rows[from].slice(2);
+    from--;
+  }
+  const lines = [];
+  let open = false;
+  for (const row of rows.slice(from + 1, to)) {
+    const s = row.trim();
+    if (!s || /^[│┌├└╭╰]/.test(s)) { open = false; continue; }
+    const item = s.match(/^[-*•] (.*)/);
+    if (open && !item && !/^\d+\. /.test(s)) lines[lines.length - 1] += ` ${s}`;
+    else lines.push(item ? `• ${item[1]}` : s);
+    open = true;
+  }
+  return lines;
+}
+
+// The agents that need you or finished while you weren't looking, newest first, without the ones
+// dismissed in this state (`read` has each one's id by address).
+export function agentNotices(agents, read = {}) {
+  return agents.filter((a) => a.status === "blocked" || a.status === "done").map((a) => ({
+    id: `agent-${a.address}@${a.since ?? a.seq}`, address: a.address, type: "Agent", repo: a.space_name || "", title: a.pane_name || a.title?.replace(/^\W+/, "").trim() || a.tab_name || a.address,
+    by: a.program?.name || "The agent", at: a.since ?? 0, reason: "", loud: a.status === "blocked", group: "ready",
+    status: a.status === "blocked" ? { name: "Needs you", state: "blocked" } : { name: "Ready", state: "done" },
+  })).filter((n) => read[n.address] !== n.id).sort((a, b) => b.at - a.at);
+}
+
 const AUTHOR = "author{login __typename}";
 const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText}}`;
 const THREAD = `__typename ... on PullRequest{state isDraft ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText comments(first:10){nodes{bodyText}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
@@ -567,6 +614,7 @@ export const jiraShown = (list, view, now) => list.filter((n) => now - n.at < vi
 const LOUD = new Set(["review requested", "mentioned", "team mentioned", "assigned", "approval requested", "security alert"]);
 const NOTICES = [
   { id: "needs", label: "Needs you", brief: ["needs you", "need you"], has: (n) => n.loud || LOUD.has(n.reason) },
+  { id: "ready", label: "Ready", brief: ["ready", "ready"], has: (n) => n.group === "ready" },
   { id: "comments", label: "Comments", brief: ["comment", "comments"], has: (n) => n.group === "comments" },
   { id: "moved", label: "Moved", brief: ["moved", "moved"], has: (n) => n.group === "moved" },
   { id: "finished", label: "Finished", brief: ["finished", "finished"], has: (n) => n.group === "finished" },
@@ -575,10 +623,10 @@ const NOTICES = [
   { id: "following", label: "Following", brief: ["following", "following"], has: () => true },
 ];
 
-// Notifications in the groups that have any: what needs you, Jira's by what happened, yours, what you follow, then releases.
+// Notifications in the groups that have any: what needs you, agents that finished, Jira's by what happened, yours, what you follow, then releases.
 export function groupNotifications(list) {
   const groups = NOTICES.map((g) => ({ ...g, items: [] }));
   for (const n of list) groups.find((g) => g.has(n)).items.push(n);
-  return ["needs", "comments", "moved", "finished", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
+  return ["needs", "ready", "comments", "moved", "finished", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
     .map(({ id, label, brief, items }) => ({ id, label, items, brief: `${items.length} ${brief[items.length === 1 ? 0 : 1]}` }));
 }

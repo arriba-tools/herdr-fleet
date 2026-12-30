@@ -1,6 +1,6 @@
 # herdr-fleet
 
-[Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents and your EC2 instances, a sidebar of agents by status with Claude usage, and a bar of GitHub and Jira notifications.
+[Herdr](https://herdr.dev) app mods for a fleet of machines and their agents: a Fleet pane with each herdr-core machine's CPU, memory and agents and your EC2 instances, a sidebar of agents by status with Claude usage, and a bar of waiting agents and GitHub and Jira notifications.
 
 ![Agents by status and Claude usage in the sidebar, machine cards and sprites in Fleet, notifications under the terminals](docs/screenshot.png)
 
@@ -94,7 +94,11 @@ Below the agents, each Claude account's 7-day and 5-hour limits, with time to re
 
 ## Notifications bar
 
-`github.sh` adds a bar under the terminals of `main-fleet` with a button for your unread GitHub notifications and one for recent Jira changes. Each shows how many are in each group, then the newest that matters most. Rest the pointer on one for its list, which closes when the pointer leaves. When there is nothing new, click it to open the site:
+`github.sh` adds a bar under the terminals of `main-fleet` with a button for agents, one for your unread GitHub notifications and one for recent Jira changes. Each shows how many are in each group, then the newest that matters most. Rest the pointer on one for its list, which closes when the pointer leaves.
+
+The agents button lists the ones that need you, then the ones that finished while you weren't looking, each with the end of what it said. Rest the pointer on one to read its whole last message above the list, or the question or usage limit it stopped at. Click it to go to the agent, or its × to dismiss it until its status changes again.
+
+The GitHub button groups notifications. When there is nothing new, click it to open the site:
 
 - **Needs you:** review requests, mentions, assignments and security alerts, in red.
 - **Yours:** your own threads and CI runs.
@@ -113,6 +117,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 |---|---|
 | `hc machine ls --json` | every 30 s |
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
+| `hc read` of an agent's terminal | when it finishes or needs you |
 | `gh api notifications` | every minute |
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
