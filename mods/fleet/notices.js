@@ -23,14 +23,12 @@ const refused = () => GITHUB.refused && (GITHUB.refused.startsWith("gh auth")
 
 const refusal = (t) => (refused() ? [div().id("gh-refused").flex_none().text_size(11).text_color(t.blocked).tooltip(refused().tip).child(refused().text)] : []);
 
-// Opens above the bar, whose box its last press gave.
-function openList(box, groups) {
-  const shut = folded();
-  const rows = groups.reduce((n, g) => n + 1 + (shut.includes(g.id) ? 0 : g.items.length), 0);
-  const height = Math.min(Math.max(HEAD_H + 10 + rows * ROW_H, 200), LIST_H);
+// Opens above the bar, whose box its last press gave. The overlay is as tall as the list can get,
+// with the list at its foot, so the list stays by the bar as it grows and shrinks.
+function openList(box) {
   const zoom = settings().zoom || 1;
-  const at = box ? { x: box.x + 8, y: box.y - height * zoom - 6 } : "pointer";
-  openOverlay({ mod: "fleet", kind: "popup", width: box ? Math.min(LIST_W, box.width / zoom - 16) : LIST_W, height, at, props: { notices: true } });
+  openOverlay({ mod: "fleet", kind: "popup", frame: "none", height: LIST_H, props: { notices: true },
+    width: box ? Math.min(LIST_W, box.width / zoom - 16) : LIST_W, at: box ? { x: box.x + 8, y: box.y - (LIST_H + 6) * zoom } : "pointer" });
 }
 
 // The GitHub bar: how many unread notifications each group has, and the newest that matters most.
@@ -47,7 +45,7 @@ export function githubBar(view, t) {
     .children(refusal(t))
     .when(!top, (el) => el.child(div().min_w(0).truncate().text_color(t.dim).child(status)))
     .when(Boolean(top), (el) => el.child(h_flex().id("gh-list").flex_1().min_w(0).h(24).px(6).gap(10).items_center().rounded(6)
-      .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("List them").on_click(() => openList(view.box, groups))
+      .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("List them").on_click(() => openList(view.box))
       .children(groups.map((g) => div().flex_none().text_color(color(t, g.id)).child(g.brief)))
       .child(div().w(1).h(14).flex_none().bg(t.border))
       .child(glyph(top).text_color(color(t, groups[0].id)))
@@ -86,14 +84,18 @@ export function githubList(view, t) {
     .child(div().text_color(t.dim).child(String(g.items.length)))
     .child(div().flex_1())
     .child(link(`gh-clear-${g.id}`, "mark all read", `Mark these ${g.items.length} read on GitHub`, (cx) => read(cx, g.items.map((n) => n.id))));
-  return v_flex().id("notices").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(12.5)
+  const rows = groups.reduce((n, g) => n + 1 + (shut.includes(g.id) ? 0 : g.items.length), 0) || 1;
+  const close = () => closeOverlay(props().overlay);
+  const list = v_flex().id("notices").w_full().h(Math.min(HEAD_H + 12 + rows * ROW_H, LIST_H)).flex_none().overflow_hidden()
+    .rounded(10).border_1().border_color(t.border).shadow_lg().bg(t.popover).text_color(t.foreground).text_size(12.5)
     .child(h_flex().h(HEAD_H).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().font_semibold().child("GitHub"))
       .child(div().text_size(11.5).text_color(t.dim).child(GITHUB.list ? `${count()} unread` : ""))
       .children(refusal(t))
       .child(div().flex_1())
-      .child(link("gh-open", "open GitHub", "Open GitHub notifications", () => { open("https://github.com/notifications"); closeOverlay(props().overlay); })))
+      .child(link("gh-open", "open GitHub", "Open GitHub notifications", () => { open("https://github.com/notifications"); close(); })))
     .child(div().id("notices-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(v_flex().p(5)
-      .when(!groups.length, (el) => el.child(div().p(8).text_color(t.dim).child("No unread notifications")))
+      .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).px(8).items_center().text_color(t.dim).child("No unread notifications")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, n, g.id, now)))]))));
+  return v_flex().w_full().h(LIST_H).child(div().id("notices-beside").flex_1().on_mouse_down("left", close)).child(list);
 }
