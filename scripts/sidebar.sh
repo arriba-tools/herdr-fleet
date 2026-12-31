@@ -40,8 +40,8 @@ restore() {
 }
 herdr-app do mod.clone "{\"name\":\"sheet-side\",\"as\":\"$MOD\"}" >/dev/null || restore "could not copy sheet-side"
 [ -d "$APP/mods/$MOD" ] || restore "the copy did not appear in $APP/mods"
-for f in status.js view.js threads.js files.js filesmenu.js actions.js wrote.py copy.svg link.svg fold-all.svg unfold-all.svg; do cp "$here/sidebar/$f" "$APP/mods/$MOD/"; done
-for f in base64.js later.js pull-request.svg issue.svg release.svg jira.svg; do cp "$here/mods/fleet/$f" "$APP/mods/$MOD/"; done
+for f in status.js view.js threads.js files.js filesmenu.js actions.js wrote.py link.svg fold-all.svg unfold-all.svg; do cp "$here/sidebar/$f" "$APP/mods/$MOD/"; done
+for f in base64.js later.js copy.svg pull-request.svg issue.svg release.svg jira.svg; do cp "$here/mods/fleet/$f" "$APP/mods/$MOD/"; done
 python3 "$here/sidebar/patch.py" "$APP/mods/$MOD" || restore "Herdr's sidebar changed: sidebar/patch.py needs new anchors"
 herdr-app check "$APP/mods/$MOD" >/dev/null || restore "the patched sidebar fails herdr-app check"
 

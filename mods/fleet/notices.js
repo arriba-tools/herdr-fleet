@@ -204,6 +204,17 @@ function reread(cx, n, again = false) {
   });
 }
 
+const icon = (t, id, src, tip, act) => h_flex().id(id).size(20).flex_none().items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
+  .tooltip(tip).on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(svg(src).size(12));
+
+// The page itself, which is what to pass on: a pull request rather than the comment a click opens.
+function copyLink(view, cx, n) {
+  cx.write_to_clipboard(n.link.replace(/#.*$/, ""));
+  view.copied = n.id;
+  cx.notify();
+  cx.timer.after(1500, (cx) => { if (view.copied === n.id) { view.copied = null; cx.notify(); } });
+}
+
 function notice(view, t, site, n, group, now) {
   const hot = view.hot === n.id;
   const doing = GITHUB.acting.get(n.id);
@@ -235,10 +246,10 @@ function notice(view, t, site, n, group, now) {
     .children(buttons.map((b) => actButton(view, t, n, b)))
     .when(group !== "releases" && !buttons.length, (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
-    .child(h_flex().w(28).flex_none().justify_end().text_size(11).text_color(t.dim)
-      .child(hot ? h_flex().id(`read-${n.id}`).size(20).items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
-        .tooltip(site.go ? "Dismiss" : "Mark read without opening").on_click((_e, cx) => { cx.stop_propagation(); read(site, [n]); })
-        .child(svg("mods/fleet/dismiss.svg").size(12)) : age(n.at, now)));
+    .child(h_flex().w(hot && n.link ? 44 : 28).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
+      .children(!hot ? [age(n.at, now)] : [
+        ...(n.link ? [icon(t, `copy-${n.id}`, view.copied === n.id ? "mods/workspace-chrome/check.svg" : "mods/fleet/copy.svg", view.copied === n.id ? "Copied" : "Copy link", (cx) => copyLink(view, cx, n))] : []),
+        icon(t, `read-${n.id}`, "mods/fleet/dismiss.svg", site.go ? "Dismiss" : "Mark read without opening", () => read(site, [n]))]));
 }
 
 const did = (kinds) => kinds.map((k) => k.replace(/^(moved|assigned) to/, "$1 it to")).join(", ").replace(/, ([^,]*)$/, " and $1");

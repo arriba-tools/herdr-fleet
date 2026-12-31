@@ -123,7 +123,7 @@ The GitHub button groups notifications. When there is nothing new, click it to o
 - **Following:** the rest, except releases.
 - **Releases:** folded until you click the group, as any group can be.
 
-Click a notification to open it, at the comment or review the row quotes if there is one, or its × to dismiss it; either marks it read, as **mark all read** does for a group. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub. Rest the pointer on a pull request or issue to read above the list its state, size, checks and review, and what others did since you last read it, or else the last thing someone did.
+Click a notification to open it, at the comment or review the row quotes if there is one, or its × to dismiss it; either marks it read, as **mark all read** does for a group. The copy icon beside the × copies the link to its pull request, issue or page, as it does for Jira issues and Mattermost messages. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub. Rest the pointer on a pull request or issue to read above the list its state, size, checks and review, and what others did since you last read it, or else the last thing someone did.
 
 A pull request's row also has buttons for what you can do to it. Each takes a second click to confirm:
 
