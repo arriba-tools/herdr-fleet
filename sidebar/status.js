@@ -48,12 +48,12 @@ function needing(t, parent, kids, draw) {
   const waiting = kids.filter((k) => k.status === "blocked");
   const rows = () => waiting.map((k, i) => draw({ ...k, lines: [i === waiting.length - 1 ? "└" : "├"] }));
   if (waiting.length <= FEW) return rows();
-  const open = opened.has(parent);
+  const open = opened.has(parent), color = t.blocked + "a6";
   return [h_flex().id(`needing-${parent}`).h(26).pl(28).pr(8).gap(6).rounded(7).flex_none().items_center().cursor_pointer().hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => { if (!opened.delete(parent)) opened.add(parent); cx.notify(); })
     .child(div().self_start().mt(-4).w(9).h(17).flex_none().border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))
-    .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.blocked))
-    .child(div().flex_1().min_w(0).truncate().text_color(t.blocked).child(`${waiting.length} helpers need you`)),
+    .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(10).flex_none().text_color(color))
+    .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(color).child(`${waiting.length} helpers need you`)),
   ...(open ? rows() : [])];
 }
 
