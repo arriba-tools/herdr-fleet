@@ -17,7 +17,7 @@ import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from 
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
-const WATTS = "#bdb283", COST = "#7ba886"; // soft yellow and green
+const WATTS = "#d8cc96", COST = "#8fc99d"; // soft yellow and green
 const PANE_W = 400;
 const METER_H = 24;
 const JOBS_SHOWN = 5;
