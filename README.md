@@ -42,8 +42,8 @@ Each machine is a card:
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed and working, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.
-- **Waits:** a working agent that is in a `wait-arriba` wait shows what for, such as `◷ run.log`, with a bar and the time so far against its limit. Of several, the one that ends first. Point at it for the whole command.
-- **Jobs:** waits whose agent is gone or not working (◷), and on Linux `systemd-run --user` units (▸).
+- **Waits:** an agent in a `wait-arriba` wait shows what for, such as `◷ run.log`, with a bar and the time so far against its limit. Of several, the one that ends first. Point at it for the whole command. One left behind by an agent that is gone isn't listed.
+- **Jobs:** on Linux, `systemd-run --user` units (▸), and anywhere, waits without an agent that will run a command (◷).
 
 Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`, and **show 44 idle** to list the agents that are idle or done too, with each machine's count of idle shells. Click an agent to go to its tab, or another row to peek at its terminal.
 

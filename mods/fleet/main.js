@@ -242,7 +242,7 @@ export default class Fleet extends View {
       .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
       .child(this.header(t, cards, all, c))
       .when(this.tune, (el) => el.child(this.panel(t, c)))
-      .when(Boolean(cap), (el) => el.child(this.spare(t, c, cap, all.idle + all.done)))
+      .when(Boolean(cap), (el) => el.child(this.spare(t, c, cap, cards.flatMap((m) => m.agents).filter((a) => this.rests(a)).length)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
       .when(Boolean(EC2.names?.length), (el) => el.child(this.instances(t, c)));
   }
@@ -407,8 +407,11 @@ export default class Fleet extends View {
       }));
   }
 
+  // One in a wait has something running, whatever it reports.
+  rests(a) { return resting(a) && !this.waits.agents.has(a.address); }
+
   shown(m, c) {
-    return c.idle === "show" ? m.agents : m.agents.filter((a) => !resting(a));
+    return c.idle === "show" ? m.agents : m.agents.filter((a) => !this.rests(a));
   }
 
   card(t, m, c) {
@@ -496,7 +499,7 @@ export default class Fleet extends View {
     return h_flex().id(`j-${id}`).gap(6).px(4).h(20).items_center().rounded(4).tooltip(wait ? `${j.command}${from}` : `${j.id}.service: ${j.command}`)
       .child(div().w(12).flex_none().text_center().text_color(t.muted).child(wait ? "◷" : "▸"))
       .child(div().flex_none().max_w(wait ? 200 : 170).truncate().text_color(t.muted).child(wait ? `waiting for ${waitLabel(j)}` : j.id))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(wait ? from.trim() : brief(j.command)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(wait ? `then ${brief(j.then)}` : brief(j.command)))
       .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
@@ -546,8 +549,9 @@ export default class Fleet extends View {
 
   agentRow(t, a) {
     const tag = [a.task, a.role].filter(Boolean).join(" · ");
-    const waits = this.waits.agents.get(a.address) ?? [];
-    const tip = [[a.address, a.folder, a.app, tag, a.msg].filter(Boolean).join(" · "), ...waits.map((w) => w.command)].join("\n");
+    const all = this.waits.agents.get(a.address) ?? [];
+    const tip = [[a.address, a.folder, a.app, tag, a.msg].filter(Boolean).join(" · "), ...all.map((w) => w.command)].join("\n");
+    const waits = a.status === "blocked" || a.status === "error" ? [] : all; // what stopped it matters more
     return h_flex().id(`a-${a.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(() => this.go(a))
       .child(this.mark(t, a.status))

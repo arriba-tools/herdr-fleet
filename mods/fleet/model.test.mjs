@@ -106,7 +106,7 @@ test("parseProbe reads load, top programs, waits and units after the JSON", () =
   assert.deepEqual(out.top, [{ cpu: 424, count: 9, name: "python" }, { cpu: 66, count: 12, name: "Google Chrome Helper" }]);
   assert.equal(out.waits[0].command, "wait-arriba log --on desktop-pc --pattern rc [0-9]+ --timeout 23h D:/out/kf19.log");
   assert.deepEqual(out.waits.map((w) => w.parents), [[40, 30, 1200], [], [7]]);
-  assert.deepEqual(out.waits.map(({ command, parents, ...w }) => w), [
+  assert.deepEqual(out.waits.map(({ command, parents, then, ...w }) => w), [
     { secs: 6008, check: "log", on: "desktop-pc", timeout: "23h", target: "kf19.log" },
     { secs: 93600, check: "file", on: null, timeout: "24h", target: "run_309.rc" },
     { secs: 20, check: "unit", on: null, timeout: null, target: "i1302b-selftest" },
@@ -123,6 +123,7 @@ test("parseWait finds what is waited for wherever the options are", () => {
     "log --pattern zeros less poles --existing --timeout 120m logs/half.log", "log --existing --pattern row W .*x|Traceback s3/shift.log --timeout 110",
     "log /out/L5.log -p iteration 1 --timeout 595", "log -p done --timeout=5m run.log -- kill 42", "log --existing -p done run.log",
   ].map(target), ["run6.log", "run7.out", "half.log", "shift.log", "L5.log", "run.log", "run.log"]);
+  assert.deepEqual(["mem --used-above 9GiB -- kill -9 42", "idle", "idle --"].map((args) => parseWait(`- 00:10 wait-arriba ${args}`).then), ["kill -9 42", null, null]);
   assert.deepEqual([target("proc --full case --timeout 360m"), target("mem --on pc --available-below 3GiB --timeout 6h"), target("idle --for 1m")], ["case", null, null]);
   assert.deepEqual(["log -p x a/run.log", "proc --full case", "mem --used-below 50%", "idle", "unit b.service"].map((args) => waitLabel(parseWait(`- 00:10 wait-arriba ${args}`))),
     ["run.log", "process case", "memory", "an idle machine", "b.service"]);
@@ -134,17 +135,17 @@ test("waitProgress says how far a wait is toward its limit", () => {
     [{ share: 0.25, text: "5m of 20m" }, { share: 3700 / 7600, text: "1h of 2h" }, { share: 1, text: "1m of 1m" }, { share: null, text: "1m" }]);
 });
 
-test("placeWaits gives a wait to the working agent that started it, else to the machine it watches", () => {
+test("placeWaits gives a wait to its agent, and one that runs a command to the machine it watches", () => {
   const agent = (address, status, ...pids) => ({ address, status, pids });
   const machines = [{ name: null, agents: [agent("t1", "working", 10), agent("t2", "blocked", 20)] }, { name: "pc", agents: [agent("pc/t1", "working", 10, 11)] }];
   const wait = (id, parents, extra) => ({ id, parents, secs: 60, timeout: "1h", on: null, ...extra });
   const { agents, rest } = placeWaits(machines, new Map([
-    [null, { waits: [wait("a", [5, 10]), wait("b", [6, 10], { on: "pc", timeout: "5m" }), wait("c", [20]), wait("d", [99], { on: "pc" }), wait("e", [], { on: "elsewhere" })] }],
-    ["pc", { waits: [wait("f", [11, 1]), wait("g", [1])] }], ["pi", {}],
+    [null, { waits: [wait("a", [5, 10]), wait("b", [6, 10], { on: "pc", timeout: "5m" }), wait("c", [20]), wait("d", [99], { on: "pc", then: "kill 4" }), wait("e", [], { on: "elsewhere", then: "x" }), wait("left over", [1])] }],
+    ["pc", { waits: [wait("f", [11, 1]), wait("g", [1], { then: "x" })] }], ["pi", {}],
   ]));
   const ids = (map) => Object.fromEntries([...map].map(([k, list]) => [k, list.map((w) => w.id)]));
-  assert.deepEqual(ids(agents), { t1: ["b", "a"], "pc/t1": ["f"] });
-  assert.deepEqual(ids(rest), { null: ["c", "e"], pc: ["d", "g"] });
+  assert.deepEqual(ids(agents), { t1: ["b", "a"], t2: ["c"], "pc/t1": ["f"] });
+  assert.deepEqual(ids(rest), { null: ["e"], pc: ["d", "g"] });
   assert.deepEqual(jobs([{ secs: 100, id: "run" }], rest.get("pc")).map((j) => [j.kind, j.id, j.from]), [["unit", "run", undefined], ["wait", "d", null], ["wait", "g", "pc"]]);
   assert.deepEqual(jobs(undefined, undefined), []);
 });

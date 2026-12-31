@@ -102,8 +102,8 @@ export function parseWait(line) {
   const [under, elapsed, , check, ...args] = String(line).trim().split(/\s+/);
   if (!check) return null;
   const flag = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] ?? null : null; };
-  const target = waitTarget(args);
-  return { parents: under.split(",").map(Number).filter(Boolean), secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: target && (check === "log" || check === "file") ? basename(target) : target, command: ["wait-arriba", check, ...args].join(" ") };
+  const target = waitTarget(args), end = args.indexOf("--");
+  return { parents: under.split(",").map(Number).filter(Boolean), secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: target && (check === "log" || check === "file") ? basename(target) : target, then: end < 0 ? null : args.slice(end + 1).join(" ") || null, command: ["wait-arriba", check, ...args].join(" ") };
 }
 
 const WAITS_FOR = { log: "", file: "", http: "", pid: "process", proc: "process", unit: "", docker: "container", mem: "memory", cpu: "CPU", gpu: "GPU", disk: "disk space", battery: "the battery", idle: "an idle machine", cores: "idle cores" };
@@ -149,8 +149,9 @@ export function span(secs) {
   return `${Math.floor(secs / 86400)}d`;
 }
 
-// Gives each wait to the working agent that started it, by the agent's address in `agents`, the one
-// that gives up first at the front. The others go in `rest`, to the machine they watch.
+// Gives each wait to the agent that started it, by the agent's address in `agents`, the one that gives
+// up first at the front. Without an agent nobody hears of its end, so it counts only when it runs a
+// command then: those go in `rest`, to the machine they watch.
 export function placeWaits(machines, samples) {
   const agents = new Map(), rest = new Map();
   const names = new Set(machines.map((m) => m.name));
@@ -158,7 +159,8 @@ export function placeWaits(machines, samples) {
     const here = machines.find((m) => m.name === from)?.agents ?? [];
     for (const w of s?.waits ?? []) {
       const agent = w.parents.map((pid) => here.find((a) => a.pids.includes(pid))).find(Boolean);
-      const [to, key] = agent?.status === "working" ? [agents, agent.address] : [rest, w.on && names.has(w.on) ? w.on : from];
+      if (!agent && !w.then) continue;
+      const [to, key] = agent ? [agents, agent.address] : [rest, w.on && names.has(w.on) ? w.on : from];
       to.set(key, [...(to.get(key) ?? []), { kind: "wait", ...w, from }]);
     }
   }
