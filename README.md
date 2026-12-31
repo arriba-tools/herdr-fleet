@@ -80,7 +80,7 @@ A profile that can't be read says why, with the `aws login` command when it is s
 `sidebar.sh` replaces the `main-fleet` sidebar's spaces with every agent grouped by status: Needs you, Working, Done, Recently idle (within 4 hours) and Idle. Each agent shows its space, helpers, status and age, and an idle one's icon is dimmed.
 
 - **Sort:** Listed, Status, Recent or Name, either way, and whether to show idle agents. Status lists each status newest first. `agent.next` follows the order.
-- **Collapse all** folds every agent's helpers. Up to two that need you stay in view, and more become one line, `6 helpers need you`, which opens on a click.
+- **Collapse all** folds every agent's helpers. Those that need you become a badge such as `! 6` in the agent's row, which lists them on a click.
 - **Right-click** an agent for its space's menu: Rename, worktrees, Color and Close.
 - **Machine:** an agent or helper running on another machine shows a server icon; hover it for the machine's name.
 - **Pull requests:** an agent with open ones shows an icon, with a count from two up. It is red when CI fails or changes are requested on any, yellow while CI runs, green when CI passed and gray without CI. Click it to open the pull request, or a list of them.

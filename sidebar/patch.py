@@ -6,7 +6,7 @@ EDITS = {
     "agents.js": [
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
-         'import { allTerminals, dimIdle, machineIcon, spaceMenu } from "./status.js";\n'
+         'import { allTerminals, dimIdle, machineIcon, needsBadge, spaceMenu } from "./status.js";\n'
          'import { pullIcon } from "./pulls.js";\n'
          'import { hush, place, rest, wrote } from "./files.js";\n'),
         ("    const all = terminals();\n",
@@ -35,15 +35,17 @@ EDITS = {
         ('        const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;\n',
          '        const folded = (choices[a.address] ?? (under ? under.folded : layoutOptions().helpers === "folded")) && !forced;\n'),
         ("          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];\n",
-         "          ...(folded && under ? under.needing(t, a.address, kids, k => this.subRow(t, a.address, k, shown, listed, byPriority))\n"
-         "            : folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];\n"),
+         "          ...(folded ? (under ? under.needing(a.address, kids) : []) : kids).map(k => this.subRow(t, a.address, k, shown, listed, byPriority))];\n"),
+        ('.text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)\n',
+         '.text_size(11.5).text_color(folded && helperStatus !== "blocked" ? t[helperStatus] ?? t.dim : t.dim)\n'),
         ('const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };\n',
          'const sections = { blocked: "Needs you", done: "Done", working: "Working", recent: "Recently idle", idle: "Idle" };\n'),
         ("div().id(`agent-icon-${a.address}`).flex_none().child(pic)\n",
          "div().id(`agent-icon-${a.address}`).flex_none().opacity(dimIdle(a.status, a.focused)).child(pic)\n"),
         ("      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))\n",
          "      .children(machineIcon(t, a.address))\n"
-         "      .children(pullIcon(t, a.address))\n"),
+         "      .children(pullIcon(t, a.address))\n"
+         "      .children(needsBadge(t, a.address, members, folded))\n"),
         ("      .child(mark(t, status, byPriority));\n",
          "      .children(machineIcon(t, k.address).map(el => el.mx(7)))\n      .child(mark(t, status, byPriority));\n"),
         ("div().mr(8).child(pic)",

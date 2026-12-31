@@ -39,23 +39,18 @@ function blocked() {
   return out;
 }
 
-const FEW = 2;
-const opened = new Set(); // agents whose line of helpers that need you is open
+const opened = new Set(); // agents whose badge was clicked
+const waiting = (kids) => kids.filter((k) => k.status === "blocked");
 
-// Folding an agent leaves its helpers that need you in view: a few as rows, more as one line that
-// opens on a click.
-function needing(t, parent, kids, draw) {
-  const waiting = kids.filter((k) => k.status === "blocked");
-  const rows = () => waiting.map((k, i) => draw({ ...k, lines: [i === waiting.length - 1 ? "└" : "├"] }));
-  if (waiting.length <= FEW) return rows();
-  const open = opened.has(parent), color = t.blocked + "a6";
-  return [h_flex().id(`needing-${parent}`).h(18).pl(28).pr(8).gap(6).rounded(5).flex_none().items_center().cursor_pointer().hover((s) => s.bg(t.hover))
-    .on_click((_e, cx) => { if (!opened.delete(parent)) opened.add(parent); cx.notify(); })
-    .child(div().self_start().mt(-4).w(9).h(13).flex_none().border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))
-    .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(10).flex_none().text_color(color))
-    .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(color).child(`${waiting.length} helpers need you`)),
-  ...(open ? rows() : [])];
+// Folding an agent leaves a badge in its row for the helpers that need you, which lists them on a click.
+export function needsBadge(t, parent, kids, folded) {
+  const n = folded ? waiting(kids).length : 0;
+  return n ? [div().id(`needing-${parent}`).h(18).px(5).flex_none().flex().items_center().rounded(5).bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().cursor_pointer()
+    .hover((s) => s.bg(t.blocked + "40")).tooltip(`${n} ${n === 1 ? "helper needs" : "helpers need"} you`)
+    .on_click((_e, cx) => { cx.stop_propagation(); if (!opened.delete(parent)) opened.add(parent); cx.notify(); })
+    .child(`! ${n}`)] : [];
 }
+const needing = (parent, kids) => (opened.has(parent) ? waiting(kids).map((k, i, all) => ({ ...k, lines: [i === all.length - 1 ? "└" : "├"] })) : []);
 
 // Herdr's grouping by status, which names each agent's space, plus "Recently idle"; the sort
 // applies within a group. Herdr's `since` is when the status began; the list's own record starts
