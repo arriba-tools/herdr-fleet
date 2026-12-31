@@ -29,10 +29,10 @@ const PROBE = `case "$(uname)" in
   *) command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=power.draw --format=csv,noheader,nounits | sed 's/^/GPU /' ;;
 esac`;
 
-const EVERY = 60000, SAVE_EVERY = 5 * 60000, NOTHING_FOR = 3600000;
+const EVERY = 60000, CONFIG_EVERY = 5 * 60000, NOTHING_FOR = 3600000;
 export const POWER = { rate: null, plan: "", machines: {}, log: null };
 const read = new Map(); // machine → { at, all, gpu }
-let configAt = 0, ticked = 0, saved = 0;
+let configAt = 0, ticked = 0;
 
 async function readMachine(name) {
   const had = read.get(name);
@@ -51,7 +51,7 @@ export async function tickPower(machines) {
   if (now - ticked < EVERY - 5000) return false;
   const secs = ticked ? Math.min(now - ticked, 2 * EVERY) / 1000 : 0;
   ticked = now;
-  if (now - configAt > SAVE_EVERY) {
+  if (now - configAt > CONFIG_EVERY) {
     configAt = now;
     try { const c = JSON.parse((await readTextFile(`${appHome()}/fleet-power.json`)) ?? "{}"); Object.assign(POWER, { rate: Number(c.rate) || null, plan: c.plan ?? "", machines: c.machines ?? {} }); } catch { POWER.rate = null; }
   }
@@ -59,7 +59,7 @@ export async function tickPower(machines) {
   const up = machines.filter((m) => m.state === "connected").map((m) => m.name);
   await Promise.all(up.map(readMachine));
   POWER.log = addPower(POWER.log ?? shared("fleet.power"), dayOf(now), secs, up.map((name) => [name ?? "here", watts(name)]));
-  if (now - saved > SAVE_EVERY) { saved = now; setShared("fleet.power", POWER.log); }
+  if (secs) setShared("fleet.power", POWER.log);
   return true;
 }
 

@@ -39,7 +39,7 @@ Each machine is a card:
 - **Header:** a green dot when hc is connected, the name, and CPU, GPU, memory and disk use.
 - **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU, a teal bar for memory and a yellow one for the home folder's disk, in the header's order and each red from 90%; then the last 24 CPU totals.
 - **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
-- **Power:** what a month of its electricity costs at its average draw, once you give a price in `~/.config/herdr-app/fleet-power.json`. The header adds them up.
+- **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once you give a price in `~/.config/herdr-app/fleet-power.json`. The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed and working, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.

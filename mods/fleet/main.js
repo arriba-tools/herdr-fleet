@@ -12,11 +12,12 @@ import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
 import { SignIn, openSignIn } from "./signin.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
-import { POWER, measured, powerCost, tickPower } from "./power.js";
+import { POWER, measured, powerCost, tickPower, watts } from "./power.js";
 import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
+const WATTS = "#bdb283", COST = "#7ba886"; // soft yellow and green
 const PANE_W = 400;
 const METER_H = 24;
 const JOBS_SHOWN = 5;
@@ -491,14 +492,16 @@ export default class Fleet extends View {
     return parts.join(" · ");
   }
 
-  // What a month of a machine's electricity costs at its average draw.
+  // What a machine draws now, and what a month of its electricity costs at its average draw.
   power(t, m, key) {
-    const p = powerCost(m.name);
-    if (!p) return [];
-    const over = p.hours < 1 ? `${Math.max(1, Math.round(p.hours * 60))} min` : p.hours < 48 ? `${Math.round(p.hours)} hours` : `${Math.round(p.hours / 24)} days`;
-    return [div().id(`power-${key}`).flex_none().text_color(t.muted)
-      .tooltip(`${Math.round(p.watts)} W on average over ${over} watched, ${measured(m.name) ? "as the machine measures it" : "estimated from its CPU use"}\n${(POWER.rate * 100).toFixed(1)}¢ per kWh${POWER.plan ? `, ${POWER.plan}` : ""}`)
-      .child(`${dollars(p.cost)}/mo`)];
+    const p = powerCost(m.name), now = POWER.rate ? watts(m.name) : null;
+    if (!p && now == null) return [];
+    const over = !p ? "" : p.hours < 1 ? `${Math.max(1, Math.round(p.hours * 60))} min` : p.hours < 48 ? `${Math.round(p.hours)} hours` : `${Math.round(p.hours / 24)} days`;
+    const tip = [`${now == null ? "" : `${Math.round(now)} W now, `}${measured(m.name) ? "as the machine measures it" : "estimated from its CPU use"}`, p && `${Math.round(p.watts)} W on average over ${over} watched`,
+      `${(POWER.rate * 100).toFixed(1)}¢ per kWh${POWER.plan ? `, ${POWER.plan}` : ""}`].filter(Boolean).join("\n");
+    return [h_flex().id(`power-${key}`).flex_none().gap(6).tooltip(tip)
+      .when(now != null, (el) => el.child(div().text_color(WATTS).child(`${Math.round(now)} W`)))
+      .when(Boolean(p), (el) => el.child(div().text_color(COST).child(`${dollars(p.cost)}/mo`)))];
   }
 
   battery(t, b, key) {
@@ -510,7 +513,7 @@ export default class Fleet extends View {
           .child(div().h(6).w(Math.max(1, Math.round((left / 100) * 16))).rounded(1).bg(color)))
         .child(div().w(2).h(4).rounded(1).bg(color)))
       .child(div().font_semibold().text_color(lowBattery(b) ? t.blocked : t.foreground).child(pct(b.left)))
-      .child(div().text_color(t.dim).child(b.state));
+      .when(this.wide, (el) => el.child(div().text_color(t.dim).child(b.state)));
   }
 
   // Each program's share of the whole machine, so they add up to at most 100%.
