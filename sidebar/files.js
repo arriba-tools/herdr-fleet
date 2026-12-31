@@ -4,7 +4,7 @@ import { MOD } from "./status.js";
 import { machineOf, parseWrote } from "./view.js";
 
 export const WIDTH = 500;
-const READ_MS = 1500, REST_MS = 3000, LEAVE_MS = 300;
+const READ_MS = 500, REST_MS = 1500, LEAVE_MS = 300;
 const FRESH_MS = 20000;
 
 // The open list, and what the pointer is over: an agent's address or "list". Every copy of this mod shares it.

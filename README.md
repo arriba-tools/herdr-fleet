@@ -87,7 +87,7 @@ A profile that can't be read says why, with the `aws login` command when it is s
 
 ### What an agent wrote
 
-Rest the pointer on an agent or helper for 3 seconds to list what it made in the last 7 days, newest first:
+Rest the pointer on an agent or helper for 1.5 seconds to list what it made in the last 7 days, newest first:
 
 - **Output:** images, PDFs, web pages, video and audio, with previews.
 - **Links:** the pages it named in its messages, such as pull requests, releases and gists.
