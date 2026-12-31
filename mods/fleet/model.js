@@ -52,10 +52,7 @@ export function fleet(list, terms) {
   return [...by.values()];
 }
 
-const DONE_FOLDS_AFTER = 2 * 3600 * 1000;
-
-export const resting = (a, now = Date.now()) =>
-  a.status === "idle" || (a.status === "done" && a.since != null && now - a.since > DONE_FOLDS_AFTER);
+export const resting = (a) => a.status === "idle" || a.status === "done";
 
 export function counts(agents) {
   const n = { blocked: 0, error: 0, working: 0, done: 0, idle: 0 };
@@ -197,7 +194,7 @@ export const SETTINGS = [
   { key: "sort", label: "Sort machines", default: "listed", choices: [["listed", "hc order"], ["cpu", "CPU"], ["load", "Load/CPU"], ["name", "Name"]] },
   { key: "dir", label: "Direction", choices: [["desc", "Descending"], ["asc", "Ascending"]] },
   { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
-  { key: "resting", label: "Resting agents", default: "fold", choices: [["fold", "Fold"], ["show", "Show"]] },
+  { key: "idle", label: "Idle agents", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "ec2", label: "Stopped EC2", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "cost", label: "EC2 cost", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },

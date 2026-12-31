@@ -48,13 +48,8 @@ test("fleet groups live terminals by machine, most urgent agents first", () => {
   assert.deepEqual(counts(here.agents), { blocked: 1, error: 0, working: 1, done: 0, idle: 1 });
 });
 
-test("resting folds idle agents and ones done over 2 hours ago", () => {
-  const now = 100 * 3600 * 1000;
-  assert.equal(resting({ status: "idle", since: now }, now), true);
-  assert.equal(resting({ status: "done", since: now - 3 * 3600 * 1000 }, now), true);
-  assert.equal(resting({ status: "done", since: now - 3600 * 1000 }, now), false);
-  assert.equal(resting({ status: "done", since: null }, now), false);
-  assert.equal(resting({ status: "working", since: 0 }, now), false);
+test("resting agents are those that are idle or done", () => {
+  assert.deepEqual(["idle", "done", "working", "blocked", "error"].map((status) => resting({ status })), [true, true, false, false, false]);
 });
 
 test("age counts minutes, hours and days", () => {
@@ -149,9 +144,9 @@ test("alerts raise a dropped machine and a long-blocked agent once, and seeding 
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, resting: "fold", offline: "show", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
+  assert.deepEqual(settings(null), { sort: "listed", every: 10, idle: "hide", offline: "show", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
   assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, resting: "fold", offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
+    { sort: "cpu", every: 10, idle: "hide", offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {

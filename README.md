@@ -40,12 +40,11 @@ Each machine is a card:
 - **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU, a teal bar for memory and a yellow one for the home folder's disk, in the header's order and each red from 90%; then the last 24 CPU totals.
 - **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
-- **Agents:** blocked, failed, working and recently done, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
+- **Agents:** blocked, failed and working, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.
 - **Jobs:** `wait-arriba` waits on the machine (◷), and on Linux `systemd-run --user` units (▸).
-- **Footer:** idle agents and those done over 2 hours ago, as counts. Click to show them.
 
-Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`. Click an agent to go to its tab, or another row to peek at its terminal.
+Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`, and **show 44 idle** to list the agents that are idle or done too, with each machine's count of idle shells. Click an agent to go to its tab, or another row to peek at its terminal.
 
 The Dock icon counts blocked agents. A notification and sound come when a machine leaves `connected` and when an agent has been blocked for 10 minutes.
 
@@ -55,7 +54,7 @@ The gear opens settings, shared by every copy:
 |---|---|
 | Sort machines | hc order, CPU, load per CPU or name, either direction |
 | Refresh CPU | every 5, 10 or 30 s |
-| Resting agents | fold into the footer, or show |
+| Idle agents | show or hide those that are idle or done, hidden by default |
 | Offline machines | show or hide |
 | Stopped EC2 | show or hide stopped instances |
 | EC2 cost | show or hide what EC2 cost this month, hidden by default |

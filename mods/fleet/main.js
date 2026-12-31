@@ -36,7 +36,6 @@ export default class Fleet extends View {
     if (props()?.github || props()?.notices) return this.initGithub(cx);
     this.list = null;
     this.here = "this computer";
-    this.open = new Set();
     this.width = 0;
     this.round = 0;
     this.tune = false;
@@ -242,7 +241,7 @@ export default class Fleet extends View {
       .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
       .child(this.header(t, cards, all, c))
       .when(this.tune, (el) => el.child(this.panel(t, c)))
-      .when(Boolean(cap), (el) => el.child(this.spare(t, cap)))
+      .when(Boolean(cap), (el) => el.child(this.spare(t, c, cap, all.idle + all.done)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
       .when(Boolean(EC2.names?.length), (el) => el.child(this.instances(t, c)));
   }
@@ -363,7 +362,7 @@ export default class Fleet extends View {
 
   header(t, cards, n, c) {
     const parts = [`${cards.length} machines`];
-    for (const k of ["working", "blocked", "error", "done"]) if (n[k]) parts.push(`${n[k]} ${k}`);
+    for (const k of ["working", "blocked", "error", ...(c.idle === "show" ? ["done", "idle"] : [])]) if (n[k]) parts.push(`${n[k]} ${k}`);
     return h_flex().h(this.docked ? 30 : 44).flex_none().px(this.docked ? 12 : 16).gap(10).items_center().border_b(1).border_color(t.border)
       .when(this.mode !== "pane", (el) => el.child(div().text_size(this.docked ? 12.5 : 14).font_semibold().child("Fleet")))
       .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parts.join(" · ")))
@@ -373,12 +372,16 @@ export default class Fleet extends View {
       .when(!this.docked, (el) => el.child(this.button(t, "fleet-close", "x", "Close", false, () => closeOverlay(props().overlay))));
   }
 
-  spare(t, cap) {
+  spare(t, c, cap, idle) {
     const full = cap.busy >= 0.9 * cap.total;
     const free = Math.round(cap.freest.free);
     return h_flex().h(24).flex_none().px(this.docked ? 12 : 16).gap(6).items_center().border_b(1).border_color(t.border).text_size(11).text_color(t.dim)
       .child(div().flex_none().text_color(full ? t.blocked : t.foreground).child(`${cap.busy} of ${cap.total} CPUs busy`))
-      .child(div().min_w(0).truncate().child(`· most free: ${cap.freest.name ?? this.here} (${free} CPU${free === 1 ? "" : "s"})`));
+      .child(div().min_w(0).truncate().child(`· most free: ${cap.freest.name ?? this.here} (${free} CPU${free === 1 ? "" : "s"})`))
+      .child(div().flex_1())
+      .when(idle > 0, (el) => el.child(div().id("idle-toggle").flex_none().cursor_pointer().hover((s) => s.text_color(t.foreground))
+        .tooltip("Agents that are idle or done, on every machine")
+        .on_click(() => setShared("fleet.settings", { ...c, idle: c.idle === "hide" ? "show" : "hide" })).child(c.idle === "hide" ? `show ${idle} idle` : "hide idle")));
   }
 
   button(t, id, icon, label, on, action) {
@@ -403,30 +406,17 @@ export default class Fleet extends View {
       }));
   }
 
-  toggle(name) {
-    if (this.open.has(name)) this.open.delete(name);
-    else this.open.add(name);
-  }
-
-  // Resting agents fold into the footer until the card is opened, unless the settings show them.
   shown(m, c) {
-    return c.resting === "show" || this.open.has(m.name) ? m.agents : m.agents.filter((a) => !resting(a));
+    return c.idle === "show" ? m.agents : m.agents.filter((a) => !resting(a));
   }
 
   card(t, m, c) {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
-    const rest = c.resting === "show" ? [] : m.agents.filter((a) => resting(a));
-    const idle = rest.filter((a) => a.status === "idle").length;
-    const foot = [];
-    if (this.open.has(m.name) && rest.length) foot.push("hide resting");
-    else {
-      if (idle) foot.push(`${idle} idle`);
-      if (rest.length > idle) foot.push(`${rest.length - idle} done earlier`);
-    }
-    if (m.shells) foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
     const work = jobs(m.name, LAST);
+    const foot = [];
+    if (m.shells && c.idle === "show") foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
     if (work.length > JOBS_SHOWN) foot.push(`${work.length - JOBS_SHOWN} more jobs`);
     return v_flex().id(`card-${key}`).relative().gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
       .when(up && LOW.has(m.name), (el) => el.child(glow(t.blocked, 8, pulses(m.name))))
@@ -450,10 +440,7 @@ export default class Fleet extends View {
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
       .children(m.programs.map((p) => this.programRow(t, p)))
       .children(work.slice(0, JOBS_SHOWN).map((j, i) => this.jobRow(t, j, `${key}-${i}`)))
-      .when(foot.length > 0, (el) => el.child(div().id(`foot-${key}`).text_size(11).text_color(t.dim)
-        .when(rest.length > 0, (d) => d.cursor_pointer().hover((s) => s.text_color(t.foreground))
-          .on_click((_e, cx) => { this.toggle(m.name); cx.notify(); }))
-        .child(foot.join(" · "))));
+      .when(foot.length > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(foot.join(" · "))));
   }
 
   vitals(s, up, c) {
