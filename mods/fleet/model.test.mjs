@@ -140,12 +140,12 @@ test("placeWaits gives a wait to the working agent that started it, else to the 
   const wait = (id, parents, extra) => ({ id, parents, secs: 60, timeout: "1h", on: null, ...extra });
   const { agents, rest } = placeWaits(machines, new Map([
     [null, { waits: [wait("a", [5, 10]), wait("b", [6, 10], { on: "pc", timeout: "5m" }), wait("c", [20]), wait("d", [99], { on: "pc" }), wait("e", [], { on: "elsewhere" })] }],
-    ["pc", { waits: [wait("f", [11, 1])] }], ["pi", {}],
+    ["pc", { waits: [wait("f", [11, 1]), wait("g", [1])] }], ["pi", {}],
   ]));
   const ids = (map) => Object.fromEntries([...map].map(([k, list]) => [k, list.map((w) => w.id)]));
   assert.deepEqual(ids(agents), { t1: ["b", "a"], "pc/t1": ["f"] });
-  assert.deepEqual(ids(rest), { null: ["c", "e"], pc: ["d"] });
-  assert.deepEqual(jobs([{ secs: 100, id: "run" }], rest.get("pc")).map((j) => [j.kind, j.id, j.from]), [["unit", "run", undefined], ["wait", "d", null]]);
+  assert.deepEqual(ids(rest), { null: ["c", "e"], pc: ["d", "g"] });
+  assert.deepEqual(jobs([{ secs: 100, id: "run" }], rest.get("pc")).map((j) => [j.kind, j.id, j.from]), [["unit", "run", undefined], ["wait", "d", null], ["wait", "g", "pc"]]);
   assert.deepEqual(jobs(undefined, undefined), []);
 });
 

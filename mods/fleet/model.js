@@ -158,7 +158,7 @@ export function placeWaits(machines, samples) {
     const here = machines.find((m) => m.name === from)?.agents ?? [];
     for (const w of s?.waits ?? []) {
       const agent = w.parents.map((pid) => here.find((a) => a.pids.includes(pid))).find(Boolean);
-      const [to, key] = agent?.status === "working" ? [agents, agent.address] : [rest, names.has(w.on) ? w.on : from];
+      const [to, key] = agent?.status === "working" ? [agents, agent.address] : [rest, w.on && names.has(w.on) ? w.on : from];
       to.set(key, [...(to.get(key) ?? []), { kind: "wait", ...w, from }]);
     }
   }
