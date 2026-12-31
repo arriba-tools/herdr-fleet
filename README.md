@@ -116,7 +116,9 @@ A mod can import only its own files, so the script clones Herdr's sidebar to `sh
 
 Below the agents, each Claude account's 7-day and 5-hour limits, with time to reset and a bar that turns amber at 70% and red at 90%. Then tokens today and over 7 days across every machine, with a bar per day. Limits come from `~/.claude/statusline.sh`, which saves each session's to `/tmp/statusline-limits-<account>`, named by `CLAUDE_ALIAS`. An idle session keeps saving its last request's limits, so each account shows the highest reading of its latest window from any machine.
 
-A prepaid [OpenRouter](https://openrouter.ai) account shows the money left, what this month took and how much of its credit is used up. Name each in `~/.config/herdr-app/fleet-credits.json` with a shell command that prints its key, then run `sidebar.sh` again to make room for it:
+Codex has a row too on a computer where it has run, with the limits of your ChatGPT plan as its newest session on any machine recorded them. Use of Codex elsewhere shows once a session here reports it.
+
+A prepaid [OpenRouter](https://openrouter.ai) account shows the money left, what this month took and how much of its credit is used up. Name each in `~/.config/herdr-app/fleet-credits.json` with a shell command that prints its key, then run `sidebar.sh` again to make room for it, as after installing Codex:
 
 ```json
 { "openrouter": "security find-generic-password -s openrouter -w" }

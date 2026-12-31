@@ -5,7 +5,8 @@ import { parseUsage } from "./model.js";
 // Runs on each machine under python3 (or python). It adds up the tokens in Claude Code's
 // transcripts for the last 8 days, reading only what each file gained since its last run (its place
 // is kept in ~/.cache/herdr-fleet/usage-v1.json) and stopping after the seconds given, and reports
-// each account's limits as the status line last saved them in /tmp/statusline-limits-<account>.
+// each account's limits as the status line last saved them in /tmp/statusline-limits-<account>, and
+// Codex's from its newest session.
 export const USAGE_PY = String.raw`import glob, json, os, sys, tempfile, time
 from datetime import datetime, timedelta
 
@@ -113,6 +114,42 @@ for path in set(glob.glob("/tmp/statusline-limits-*") + glob.glob(os.path.join(t
         continue
     if text:
         limits.append({"name": path.rsplit("statusline-limits-", 1)[1], "at": int(at * 1000), "fields": text.split("|")})
+
+def codex():
+    root = os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "sessions")
+    recent = []
+    for back in range(9):
+        day = datetime.fromtimestamp(time.time() - back * 86400)
+        for path in glob.glob(os.path.join(root, day.strftime("%Y"), day.strftime("%m"), day.strftime("%d"), "*.jsonl")):
+            try:
+                recent.append((os.stat(path).st_mtime, path))
+            except OSError:
+                pass
+    for at, path in sorted(recent, reverse=True)[:10]:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, os.fstat(fh.fileno()).st_size - 1000000))
+            lines = [line for line in fh.read().split(b"\n") if b'"rate_limits":{' in line]
+        for line in reversed(lines):
+            try:
+                found = json.loads(line)["payload"]["rate_limits"]
+            except (ValueError, KeyError, TypeError):
+                continue
+            if found.get("limit_id") not in (None, "codex"):
+                continue
+            fields = [""] * 6
+            for window in (found.get("primary"), found.get("secondary")):
+                if window and window.get("window_minutes"):
+                    pct, reset = (1, 4) if window["window_minutes"] > 1440 else (0, 5)
+                    fields[pct], fields[reset] = window.get("used_percent", ""), window.get("resets_at") or ""
+            if any(field != "" for field in fields):
+                return {"name": "codex", "at": int(at * 1000), "fields": fields}
+
+try:
+    found = codex()
+    if found:
+        limits.append(found)
+except Exception:
+    pass
 print(json.dumps({"days": days, "limits": limits, "behind": behind, "today": datetime.now().strftime("%Y-%m-%d")}))`;
 
 // One line with no quotes to escape, so Windows passes it whole.
