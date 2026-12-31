@@ -555,10 +555,10 @@ export default class Fleet extends View {
     return h_flex().id(`a-${a.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(() => this.go(a))
       .child(this.mark(t, a.status))
-      .child(div().flex_none().max_w(waits.length ? 116 : 150).truncate().child(a.label))
+      .child(div().flex_none().max_w(150).truncate().child(a.label))
       .when(Boolean(tag), (el) => el.child(div().flex_none().max_w(90).truncate().px(4).rounded(3).bg(t.raised)
         .text_size(10.5).text_color(t.muted).child(tag)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(waits.length ? `◷ ${waitLabel(waits[0])}${waits.length > 1 ? ` +${waits.length - 1}` : ""}` : a.msg ?? ""))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(a.msg || (waits.length ? `◷ ${waitLabel(waits[0])}` : "")))
       .child(waits.length ? this.progress(t, waits[0]) : div().flex_none().text_size(11).text_color(t.dim).child(age(a.since)));
   }
 
