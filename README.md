@@ -110,7 +110,7 @@ Previews and copies go to a temporary folder. `~/.config/herdr-app/fleet-preview
 
 ## Notifications bar
 
-`github.sh` adds a bar under the terminals of `main-fleet` with a button for agents, one for your unread GitHub notifications and one for recent Jira changes. Each shows how many are in each group, then the newest that matters most. Rest the pointer on one for its list, which closes when the pointer leaves.
+`github.sh` adds a bar under the terminals of `main-fleet` with a button for agents, one for your unread GitHub notifications, one for recent Jira changes and one for unread Mattermost messages. Each shows how many are in each group, then the newest that matters most. Rest the pointer on one for its list, which closes when the pointer leaves.
 
 When something new arrives, its button pulses for a few seconds, in red if it needs you, then stays tinted with a count such as **2 new** and the newest title until you open the list. New rows have a dot there. An agent you are looking at doesn't count as new.
 
@@ -134,6 +134,10 @@ Both act on the commit you were shown. If someone has pushed since, nothing happ
 
 Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. It lists other people's comments, status changes and assignments on issues you are assigned, reported or watch, one row per issue, grouped into Needs you, Comments, Moved and Finished. Edits to other fields, such as the sprint or priority, and changes by apps don't count. The list's filters turn off issues that are assigned to you, that you reported or that you only watch, and reach back 1, 3 or 7 days. Rest the pointer on an issue to read all of its updates above the list, with whole comments. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again. Opening or dismissing it also marks its notifications read in Jira, which needs jira-arriba 1.8.0.
 
+Mattermost has a button once you sign in, from **Mattermost** in Fleet's settings. It lists each channel with unread messages, except muted ones: direct messages and mentions of you under Needs you, the rest under Unread, with the newest message or the one that mentions you. Rest the pointer on a channel to read its newest 20 unread messages above the list. Click it to open that message in the browser, or its × to mark the channel read in Mattermost too. Replies count as messages of their channel, so collapsed reply threads aren't followed.
+
+Signing in takes a username and password, and a two-factor code if you use one, but not a single sign-on. The password goes to the server through a pipe and is never saved. The session is kept in the login keychain and lasts as long as the server allows. When it ends, the button says so and a click signs in again. **Sign out** in the settings ends it.
+
 Run `github.sh` again if your bar still runs under Fleet too.
 
 ## What it runs
@@ -147,6 +151,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes, and when the pointer rests on an open pull request |
 | `gh api` to approve or merge a pull request | when you click its button twice |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
+| requests to your Mattermost server for its channels, and the messages of those with something new | every 30 s once you sign in |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |

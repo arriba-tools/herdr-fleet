@@ -683,6 +683,54 @@ export function visits(updates) {
 
 export const initials = (name) => name.split(/[\s_-]+/).filter(Boolean).map((w) => [...w][0]).filter((_c, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase();
 
+// The Mattermost channels with messages you haven't seen, newest first. Muted ones stay out.
+export function unreadChannels(channels, members) {
+  const mine = new Map(members.map((m) => [m.channel_id, m]));
+  return channels.flatMap((c) => {
+    const m = mine.get(c.id);
+    const count = m ? c.total_msg_count - m.msg_count : 0;
+    if (!m || c.delete_at || m.notify_props?.mark_unread === "mention" || (count <= 0 && !m.mention_count)) return [];
+    return [{ id: c.id, type: c.type, name: c.name, label: c.display_name, team: c.team_id, at: c.last_post_at, seen: m.last_viewed_at, count, mentions: m.mention_count, key: `${c.last_post_at} ${m.last_viewed_at} ${count}` }];
+  }).sort((a, b) => b.at - a.at);
+}
+
+const otherUser = (channel, me) => channel.name.split("__").find((id) => id !== me.id) ?? me.id;
+
+// The users whose names a channel's notice shows.
+export const needsName = (channel, posts, me) => [...new Set([...posts.map((p) => p.user_id), ...(channel.type === "D" ? [otherUser(channel, me)] : [])])];
+
+function postLines(p) {
+  const texts = [p.message, ...(p.props?.attachments ?? []).flatMap((a) => (p.message ? [] : [a.pretext, a.title, a.text || a.fallback]))];
+  const lines = texts.filter(Boolean).join("\n").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").split("\n").map((s) => s.trim()).filter(Boolean);
+  const files = p.file_ids?.length ?? 0;
+  return files ? [...lines, files === 1 ? "sent a file" : `sent ${files} files`] : lines;
+}
+
+// One row for a channel's unread messages: the newest, or the newest that mentions you.
+export function channelNotice(channel, posts, { url, me, teams, names }) {
+  const notify = me.notify_props ?? {};
+  const keys = [`@${me.username}`, ...(notify.mention_keys ?? "").split(","), ...(notify.first_name === "true" ? [me.first_name] : []), ...(notify.channel === "true" ? ["@channel", "@all", "@here"] : [])]
+    .map((k) => (k ?? "").trim().toLowerCase()).filter(Boolean);
+  const names_me = (p) => { const text = ` ${p.message.toLowerCase()} `; return keys.some((k) => { const i = text.indexOf(k); return i >= 0 && !/[\w@]/.test(text[i - 1]) && !/\w/.test(text[i + k.length]); }); };
+  const said = posts.filter((p) => !p.type?.startsWith("system_")).sort((a, b) => b.create_at - a.create_at);
+  if (!said.length) return null;
+  const direct = channel.type === "D" || channel.type === "G";
+  const mentioned = !direct && channel.mentions > 0;
+  const top = (mentioned && said.find(names_me)) || said[0];
+  const who = (p) => p.props?.override_username || names.get(p.user_id) || "someone";
+  const text = postLines(top)[0] ?? "sent a message";
+  const team = teams.find((x) => x.id === channel.team) ?? teams[0];
+  return {
+    id: `mattermost-${channel.id}`, channel: channel.id, type: "Mattermost", at: channel.at,
+    repo: channel.type === "D" ? `@${names.get(otherUser(channel, me)) ?? channel.label}` : channel.type === "G" ? channel.label : `~${channel.label}`,
+    title: channel.type === "D" ? text : `${who(top)}: ${text}`, detail: "", loud: direct || mentioned, group: "unread",
+    reason: direct ? "direct message" : mentioned ? "mentioned" : `${said.length} new`,
+    status: direct || mentioned ? { name: direct ? "Direct message" : "Mentioned you", state: "blocked" } : { name: "Unread", state: "accent" },
+    updates: said.slice(0, 20).map((p) => ({ by: who(p), kind: "wrote", at: p.create_at, lines: postLines(p) })),
+    link: `${url}/${team?.name ?? "_redirect"}/pl/${top.id}`,
+  };
+}
+
 // What the filters leave in. What needs you always shows.
 export const jiraShown = (list, view, now) => list.filter((n) => now - n.at < view.days * 86400000 && (n.loud || !view.off.includes(n.role)));
 
@@ -690,6 +738,7 @@ const LOUD = new Set(["review requested", "mentioned", "team mentioned", "assign
 const NOTICES = [
   { id: "needs", label: "Needs you", brief: ["needs you", "need you"], has: (n) => n.loud || LOUD.has(n.reason) },
   { id: "ready", label: "Ready", brief: ["ready", "ready"], has: (n) => n.group === "ready" },
+  { id: "unread", label: "Unread", brief: ["unread", "unread"], has: (n) => n.group === "unread" },
   { id: "comments", label: "Comments", brief: ["comment", "comments"], has: (n) => n.group === "comments" },
   { id: "moved", label: "Moved", brief: ["moved", "moved"], has: (n) => n.group === "moved" },
   { id: "finished", label: "Finished", brief: ["finished", "finished"], has: (n) => n.group === "finished" },
@@ -714,6 +763,6 @@ export function see(list, seen) {
 export function groupNotifications(list) {
   const groups = NOTICES.map((g) => ({ ...g, items: [] }));
   for (const n of list) groups.find((g) => g.has(n)).items.push(n);
-  return ["needs", "ready", "comments", "moved", "finished", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
+  return ["needs", "ready", "unread", "comments", "moved", "finished", "yours", "following", "releases"].map((id) => groups.find((g) => g.id === id)).filter((g) => g.items.length)
     .map(({ id, label, brief, items }) => ({ id, label, items, brief: `${items.length} ${brief[items.length === 1 ? 0 : 1]}` }));
 }

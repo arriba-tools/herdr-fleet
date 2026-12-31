@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -390,6 +390,36 @@ test("jiraLoginError tells a missing login from a network that is down", () => {
   assert.deepEqual([said("x rejected the login: GET myself failed: error sending request"), said("x rejected the login: Jira API 503 on GET myself: busy"), jiraLoginError("", "")].map((e) => [e.text, e.brief]), Array(3).fill(["can't reach Jira", true]));
   assert.equal(said("acli could not refresh its token.").text, "can't renew the Jira login");
   assert.equal(jiraLoginError("", "boom").why, "boom");
+});
+
+test("unreadChannels leaves out read, muted and archived channels", () => {
+  const channel = (id, total, extra) => ({ id, type: "O", name: id, display_name: id, team_id: "team", total_msg_count: total, last_post_at: total, delete_at: 0, ...extra });
+  const member = (id, msgs, extra) => ({ channel_id: id, msg_count: msgs, mention_count: 0, last_viewed_at: 1, notify_props: { mark_unread: "all" }, ...extra });
+  const list = unreadChannels([channel("a", 5), channel("b", 9), channel("read", 7), channel("muted", 8), channel("old", 6, { delete_at: 3 }), channel("left", 4), channel("dm", 2, { type: "D" })],
+    [member("a", 3), member("b", 8), member("read", 7), member("muted", 0, { mention_count: 4, notify_props: { mark_unread: "mention" } }), member("old", 0), member("dm", 2, { mention_count: 1 })]);
+  assert.deepEqual(list.map((c) => [c.id, c.count, c.mentions]), [["b", 1, 0], ["a", 2, 0], ["dm", 0, 1]]);
+});
+
+test("channelNotice quotes the newest message, or the newest that mentions you", () => {
+  const me = { id: "me", username: "nat", first_name: "Nat", notify_props: { channel: "true", first_name: "false", mention_keys: "nat,zebra" } };
+  const at = { url: "https://chat.example.org", me, teams: [{ id: "t1", name: "one" }, { id: "t2", name: "two" }], names: new Map([["u1", "ann"], ["u2", "bob"]]) };
+  const channel = (extra) => ({ id: "c", type: "O", name: "dev", label: "Development", team: "t2", at: 30, mentions: 0, ...extra });
+  const post = (id, user_id, create_at, message, extra) => ({ id, user_id, create_at, message, type: "", props: {}, ...extra });
+  const posts = [post("p1", "u1", 10, "hi @nat, see [the page](http://x)\n\nand more"), post("p3", "u2", 30, "later"), post("p2", "u1", 20, "signature"), post("p4", "u1", 40, "ann joined", { type: "system_join_channel" })];
+  const plain = channelNotice(channel(), posts, at);
+  assert.deepEqual([plain.repo, plain.title, plain.reason, plain.loud, plain.link], ["~Development", "bob: later", "3 new", false, "https://chat.example.org/two/pl/p3"]);
+  assert.deepEqual(plain.updates.map((u) => [u.by, u.at, u.lines]), [["bob", 30, ["later"]], ["ann", 20, ["signature"]], ["ann", 10, ["hi @nat, see the page", "and more"]]]);
+  const mentioned = channelNotice(channel({ mentions: 1 }), posts, at);
+  assert.deepEqual([mentioned.title, mentioned.reason, mentioned.loud, mentioned.link.slice(-2)], ["ann: hi @nat, see the page", "mentioned", true, "p1"]);
+  const found = (message) => channelNotice(channel({ mentions: 1 }), [post("x", "u1", 1, message), post("y", "u1", 2, "newest")], at).title;
+  assert.deepEqual(["ZEBRA!", "@all hands", "zebras", "@natalie"].map(found), ["ann: ZEBRA!", "ann: @all hands", "ann: newest", "ann: newest"]);
+  const direct = channelNotice(channel({ type: "D", name: "me__u1", team: "" }), [post("d", "u1", 5, "", { file_ids: ["f"] })], at);
+  assert.deepEqual([direct.repo, direct.title, direct.reason, direct.loud, direct.link], ["@ann", "sent a file", "direct message", true, "https://chat.example.org/one/pl/d"]);
+  const hook = channelNotice(channel(), [post("h", "u9", 5, "", { props: { override_username: "ci", attachments: [{ title: "Build", text: "failed" }] } })], at);
+  assert.deepEqual([hook.title, hook.updates[0].lines], ["ci: Build", ["Build", "failed"]]);
+  assert.equal(channelNotice(channel(), [posts[3]], at), null);
+  assert.deepEqual(needsName(channel({ type: "D", name: "me__u1" }), [post("d", "u2", 5, "x")], me), ["u2", "u1"]);
+  assert.deepEqual(groupNotifications([plain, mentioned]).map((g) => g.brief), ["1 needs you", "1 unread"]);
 });
 
 test("lastWords takes the last message, or the question of an open dialog", () => {

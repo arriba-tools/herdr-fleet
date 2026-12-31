@@ -5,6 +5,8 @@ import { AGENTS, agentList, dismissAgents } from "./agents.js";
 import { GITHUB, act, markAllRead, refresh } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
 import { later } from "./later.js";
+import { MATTERMOST, markChannelsRead } from "./mattermost.js";
+import { openSignIn } from "./signin.js";
 import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits, noticeKey, see, unseen } from "./model.js";
 
 const ROW_H = 28;
@@ -15,10 +17,10 @@ const UPDATES_H = 260;
 const LIST_SHARE = 0.75; // of the bar's width
 const REST_MS = 200;
 const LEAVE_MS = 300;
-const JIRA_BLUE = "#2684FF";
+const JIRA_BLUE = "#2684FF", MATTERMOST_BLUE = "#5d89ea";
 const GREEN = "#3fb950", RED = "#f85149", PURPLE = "#a371f7"; // as GitHub colors them
 const STATES = { open: GREEN, merged: PURPLE, closed: RED };
-const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira" };
+const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira", Mattermost: "mattermost" };
 
 // Each has a button in the bar and a list of its own.
 const SITES = {
@@ -26,11 +28,12 @@ const SITES = {
     go: (n) => { run("agent.focus", { terminal: n.address }); closeList(); } },
   github: { name: "GitHub", logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
   jira: { name: "Jira", logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
+  mattermost: { name: "Mattermost", logo: "mods/fleet/mattermost.svg", at: MATTERMOST, list: () => MATTERMOST.list, url: () => MATTERMOST.url, read: markChannelsRead },
 };
 
 const open = (url) => exec("open", [url]).catch(() => {});
 const folded = () => shared("fleet.githubFolded") ?? ["releases"];
-const place = (n) => (n.type === "Jira" ? n.repo : n.repo.split("/").pop());
+const place = (n) => (n.type === "Jira" || n.type === "Mattermost" ? n.repo : n.repo.split("/").pop());
 const number = (n) => (n.number ? `#${n.number}` : "");
 const color = (t, group) => (group === "needs" ? t.blocked : t.dim);
 const stateColor = (t, { state, done }) => (state ? STATES[state] ?? t[state] ?? t.muted : done ? t.done : t.foreground);
@@ -125,12 +128,12 @@ function siteButton(view, t, id) {
   const lists = Boolean(top) || (id === "jira" && Boolean(list)); // Jira's list also holds its filters
   return h_flex().id(`bar-${id}`).relative().min_w(0).overflow_hidden().h(24).px(6).gap(10).items_center().rounded(6).when(lists || Boolean(site.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
     .when(Boolean(top), (el) => el.flex_1())
-    .when(!lists && Boolean(site.url), (el) => el.tooltip(`Open ${site.name}`))
+    .when(!lists && Boolean(site.url), (el) => el.tooltip(site.at.signedOut ? `Sign in to ${site.name}` : `Open ${site.name}`))
     .on_mouse_move((e) => { view.button = e.bounds; })
     .on_hover((over, cx) => track(id, cx, over, () => { if (lists) openList(id, view.bar, view.button); }))
-    .on_click(() => { if (lists) openList(id, view.bar, view.button); else if (site.url) open(site.url()); })
+    .on_click(() => { if (site.at.signedOut) openSignIn(); else if (lists) openList(id, view.bar, view.button); else if (site.url) open(site.url()); })
     .when(fresh.length > 0, (el) => el.child(glow(tint, 6, Boolean(CAME[id]?.at))))
-    .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : top ? t.foreground : t.dim))
+    .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : id === "mattermost" ? MATTERMOST_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
     .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? site.quiet ?? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
@@ -149,7 +152,8 @@ export function noticeBar(view, t) {
     .child(siteButton(view, t, "agents"))
     .child(div().w(1).h(16).flex_none().bg(t.border))
     .child(siteButton(view, t, "github"))
-    .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")));
+    .when(jira, (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "jira")))
+    .when(Boolean(MATTERMOST.url), (el) => el.child(div().w(1).h(16).flex_none().bg(t.border)).child(siteButton(view, t, "mattermost")));
 }
 
 const SURE_MS = 5000, DOUBLE_MS = 400;
@@ -222,9 +226,9 @@ function notice(view, t, site, n, group, now) {
     })
     .on_click(() => { if (site.go) return site.go(n); open(n.link); read(site, [n]); })
     .when(OPEN.fresh.has(noticeKey(n)), (el) => el.child(div().absolute().left(10).top(ROW_H / 2 - 3).size(6).rounded_full().bg(t.accent)))
-    .child(glyph(n).text_color(jira ? JIRA_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
+    .child(glyph(n).text_color(jira ? JIRA_BLUE : n.type === "Mattermost" ? MATTERMOST_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
-    .when(n.type !== "Agent" && !jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
+    .when(n.type !== "Agent" && n.type !== "Mattermost" && !jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))

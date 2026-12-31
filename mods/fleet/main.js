@@ -7,6 +7,8 @@ import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
+import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
+import { SignIn, openSignIn } from "./signin.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
 import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
@@ -34,6 +36,7 @@ export default class Fleet extends View {
   init(_props, cx) {
     if (props()?.usage) return this.initUsage(cx);
     if (props()?.github || props()?.notices) return this.initGithub(cx);
+    if (props()?.signin) { this.mode = "signin"; this.form = new SignIn(cx); return; }
     this.list = null;
     this.here = "this computer";
     this.width = 0;
@@ -67,13 +70,13 @@ export default class Fleet extends View {
   initGithub(cx) {
     this.mode = props()?.notices ? "notices" : "github";
     if (checking()) return;
-    const poll = () => { readGithub(); readJira(); };
+    const poll = () => { readGithub(); readJira(); readMattermost(); };
     poll();
     cx.timer.every(15000, poll);
     if (this.mode === "github") doLater(cx);
     cx.timer.every(this.mode === "github" ? 500 : 100, (cx) => {
       if (this.mode === "github") readAgents(); else closeStray(props().overlay);
-      const turn = GITHUB.turn + JIRA.turn + AGENTS.turn;
+      const turn = GITHUB.turn + JIRA.turn + MATTERMOST.turn + AGENTS.turn;
       const news = this.mode === "github" && watchNotices();
       if (news || turn !== this.turn) { this.turn = turn; cx.notify(); }
     });
@@ -222,6 +225,7 @@ export default class Fleet extends View {
   render() {
     const t = theme();
     if (this.mode === "usage") return this.usageView(t);
+    if (this.mode === "signin") return this.form.render(t);
     if (this.mode === "github") return noticeBar(this, t);
     if (this.mode === "notices") return noticeList(this, t);
     const c = conf();
@@ -404,7 +408,12 @@ export default class Fleet extends View {
               .text_color(now === v ? t.foreground : t.dim).when(now === v, (el) => el.bg(t.selected))
               .hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
               .on_click(() => setShared("fleet.settings", pick(v))).child(label))));
-      }));
+      }))
+      .child(h_flex().gap(8).items_center()
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child("Mattermost"))
+        .when(Boolean(MATTERMOST.me), (el) => el.child(div().text_size(11.5).child(`@${MATTERMOST.me}`)))
+        .child(div().id("set-mattermost").px(7).h(20).flex().items_center().rounded(4).bg(t.raised).text_size(11.5).text_color(t.dim).cursor_pointer().hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
+          .on_click((_e, cx) => { if (MATTERMOST.me) cx.spawn(async (cx) => { await signOut(); cx.notify(); }); else openSignIn(); }).child(MATTERMOST.me ? "Sign out" : "Sign in…")));
   }
 
   // One in a wait has something running, whatever it reports.
