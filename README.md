@@ -39,6 +39,7 @@ Each machine is a card:
 - **Header:** a green dot when hc is connected, the name, and CPU, GPU, memory and disk use.
 - **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU, a teal bar for memory and a yellow one for the home folder's disk, in the header's order and each red from 90%; then the last 24 CPU totals.
 - **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
+- **Power:** what a month of its electricity costs at its average draw, once you give a price in `~/.config/herdr-app/fleet-power.json`. The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed and working, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.
@@ -60,6 +61,14 @@ The gear opens settings, shared by every copy:
 | Stopped EC2 | show or hide stopped instances |
 | EC2 cost | show or hide what EC2 cost this month, hidden by default |
 | Alerts | on or off |
+
+### Power cost
+
+```json
+{ "rate": 0.36, "plan": "tier 2, with tax", "machines": { "build-box": [14, 100] } }
+```
+
+`rate` is the price of a kWh in dollars. A Mac measures its own draw. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
 
 ### EC2
 
@@ -169,6 +178,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |
 | requests to OpenRouter for the balance of each account in `fleet-credits.json` | every 10 min |
+| `python3` on Macs and `nvidia-smi` elsewhere, for the watts | every minute, while Herdr is visible and `fleet-power.json` has a price |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |

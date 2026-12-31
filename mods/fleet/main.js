@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
@@ -12,6 +12,7 @@ import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
 import { SignIn, openSignIn } from "./signin.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
+import { POWER, measured, powerCost, tickPower } from "./power.js";
 import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
@@ -61,6 +62,7 @@ export default class Fleet extends View {
     cx.timer.every(1000, (cx) => {
       if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
       this.alert();
+      if (this.list && window()?.visible !== false) cx.spawn(async (cx) => { if (await tickPower(this.list)) cx.notify(); });
       const pulsing = [...LOW.keys()].filter(pulses).length;
       if (pulsing !== this.pulsing) { this.pulsing = pulsing; cx.notify(); }
     });
@@ -254,6 +256,7 @@ export default class Fleet extends View {
     const all = counts(cards.flatMap((m) => m.agents));
     this.waits = placeWaits(cards, LAST);
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
+    this.wide = !this.width || this.width / n >= CARD_W + 30;
     const cols = columns(cards, n, (m) => 5 + this.shown(m, c).length + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
     const cap = capacity(cards, LAST);
     const body = !this.list
@@ -385,7 +388,8 @@ export default class Fleet extends View {
   }
 
   header(t, cards, n, c) {
-    const parts = [`${cards.length} machines`];
+    const total = powerCost();
+    const parts = [`${cards.length} machines`, ...(total ? [`${dollars(total.cost)}/mo`] : [])];
     for (const k of ["working", "blocked", "error", ...(c.idle === "show" ? ["done", "idle"] : [])]) if (n[k]) parts.push(`${n[k]} ${k}`);
     return h_flex().h(this.docked ? 30 : 44).flex_none().px(this.docked ? 12 : 16).gap(10).items_center().border_b(1).border_color(t.border)
       .when(this.mode !== "pane", (el) => el.child(div().text_size(this.docked ? 12.5 : 14).font_semibold().child("Fleet")))
@@ -467,6 +471,7 @@ export default class Fleet extends View {
         .child(this.history(t, m.name, key, c)))
       .child(h_flex().gap(8).items_center().text_size(11)
         .child(div().flex_1().min_w(0).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
+        .children(this.power(t, m, key))
         .when(s?.battery != null, (el) => el.child(this.battery(t, s.battery, key))))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
@@ -484,6 +489,16 @@ export default class Fleet extends View {
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
+  }
+
+  // What a month of a machine's electricity costs at its average draw.
+  power(t, m, key) {
+    const p = powerCost(m.name);
+    if (!p) return [];
+    const over = p.hours < 1 ? `${Math.max(1, Math.round(p.hours * 60))} min` : p.hours < 48 ? `${Math.round(p.hours)} hours` : `${Math.round(p.hours / 24)} days`;
+    return [div().id(`power-${key}`).flex_none().text_color(t.muted)
+      .tooltip(`${Math.round(p.watts)} W on average over ${over} watched, ${measured(m.name) ? "as the machine measures it" : "estimated from its CPU use"}\n${(POWER.rate * 100).toFixed(1)}¢ per kWh${POWER.plan ? `, ${POWER.plan}` : ""}`)
+      .child(`${dollars(p.cost)}/mo`)];
   }
 
   battery(t, b, key) {
@@ -536,11 +551,12 @@ export default class Fleet extends View {
     const value = (v) => div().font_semibold().text_color(Math.round(v ?? 0) >= 90 ? t.blocked : t.foreground).child(pct(v));
     const item = (name, values) => h_flex().flex_none().gap(3).items_center()
       .child(div().text_size(10.5).text_color(t.dim).child(name)).children(values.map(value));
+    const fits = (v) => this.wide || Math.round(v) >= 90; // a narrow card keeps its name; the bars show the rest
     return h_flex().flex_none().gap(7).items_center().text_size(12)
       .child(item("CPU", [s?.busy]))
-      .when((s?.gpus ?? []).length > 0, (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
+      .when((s?.gpus ?? []).some((g) => fits(g.busy)), (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
       .when(s?.mem != null, (el) => el.child(item("MEM", [s.mem])))
-      .when(s?.disk != null, (el) => el.child(item("DISK", [s.disk.used])));
+      .when(s?.disk != null && fits(s.disk.used), (el) => el.child(item("DISK", [s.disk.used])));
   }
 
   bar(t, id, value, color, tip) {

@@ -224,6 +224,41 @@ export function cpuSample(j, at = Date.now(), load = null) {
   };
 }
 
+const SUPPLY = 1.1; // what a power supply takes besides
+const POWER_DAYS = 30, MONTH_HOURS = 730;
+export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+// A machine's draw from the wall in watts: measured, else between its [idle, full] watts by how busy
+// its CPUs are, plus its graphics cards. Null without either.
+export function wattsOf({ all, gpu, busy }, range) {
+  if (all != null) return all * SUPPLY;
+  if (!Array.isArray(range) || busy == null) return null;
+  return range[0] + (range[1] - range[0]) * Math.min(1, busy / 100) + (gpu ?? 0) * SUPPLY;
+}
+
+// The log with these machines' [name, watts] over some seconds added: { day: { secs, wh: { name } } }.
+export function addPower(log, day, secs, draws) {
+  const days = { ...log };
+  const today = { secs: (days[day]?.secs ?? 0) + secs, wh: { ...days[day]?.wh } };
+  for (const [name, watts] of draws) if (watts != null) today.wh[name] = (today.wh[name] ?? 0) + (watts * secs) / 3600;
+  days[day] = today;
+  for (const old of Object.keys(days).sort().slice(0, -POWER_DAYS)) delete days[old];
+  return days;
+}
+
+// A month at the average draw so far, of one machine or all; time that it was away counts as none.
+export function monthlyCost(log, name, rate) {
+  let secs = 0, wh = 0;
+  for (const day of Object.values(log)) {
+    secs += day.secs;
+    wh += name == null ? Object.values(day.wh).reduce((a, b) => a + b, 0) : day.wh[name] ?? 0;
+  }
+  if (!secs || !wh) return null;
+  const watts = (wh * 3600) / secs;
+  return { watts, hours: secs / 3600, cost: (watts / 1000) * MONTH_HOURS * rate };
+}
+export const dollars = (cost) => (cost < 10 ? `$${cost.toFixed(2)}` : `$${Math.round(cost)}`);
+
 const gib = (bytes) => `${(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0)} GiB`;
 
 export const diskFree = (d) => `${gib(d.free)} free`;

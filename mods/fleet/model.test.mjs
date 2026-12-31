@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -264,6 +264,22 @@ test("parseCredits takes the account's balance, else the key's own limit", () =>
   assert.deepEqual(parseCredits(null, { data: { limit: 20, limit_remaining: 5, usage_monthly: 15 } }), { left: 5, total: 20, month: 15, day: null });
   assert.deepEqual(parseCredits({ error: {} }, key), { left: null, total: null, month: 50.5, day: 0 });
   assert.equal(parseCredits(null, null), null);
+});
+
+test("wattsOf measures, else estimates from CPU use", () => {
+  assert.deepEqual([wattsOf({ all: 50, busy: 90 }, [1, 2]), wattsOf({ busy: 25 }, [20, 100]), wattsOf({ busy: 140, gpu: 10 }, [20, 100]), wattsOf({ busy: 25 }, undefined), wattsOf({}, [20, 100])].map((w) => w && Math.round(w * 10) / 10), [55, 40, 111, null, null]);
+});
+
+test("monthlyCost takes the average draw, with time away as none", () => {
+  let log = addPower(null, "2026-12-30", 3600, [["pc", 100], ["pi", 4], ["off", null]]);
+  log = addPower(log, "2026-12-31", 3600, [["pc", 50]]);
+  assert.deepEqual(log["2026-12-30"], { secs: 3600, wh: { pc: 100, pi: 4 } });
+  const pc = monthlyCost(log, "pc", 0.4);
+  assert.deepEqual([pc.watts, pc.hours, Math.round(pc.cost * 100) / 100], [75, 2, 21.9]);
+  assert.deepEqual([monthlyCost(log, "pi", 0.4).watts, monthlyCost(log, null, 0.4).watts, monthlyCost(log, "off", 0.4), monthlyCost({}, "pc", 0.4)], [2, 77, null, null]);
+  const long = Array.from({ length: 35 }, (_, i) => dayOf(Date.UTC(2026, 0, 1 + i, 20))).reduce((l, day) => addPower(l, day, 1, []), null);
+  assert.equal(Object.keys(long).length, 30);
+  assert.deepEqual([dollars(2.718), dollars(21.9)], ["$2.72", "$22"]);
 });
 
 test("tokens shortens counts", () => {
