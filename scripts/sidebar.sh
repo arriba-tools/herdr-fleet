@@ -14,7 +14,8 @@ layout="$APP/layouts/$name.json"
 jq -e '.. | objects | select(.id? == "spaces" and .content.mod? != null)' "$layout" >/dev/null \
   || { echo "$name has no spaces block" >&2; exit 1; }
 
-usage='{"id":"usage","type":"block","size":{"px":140},"min":120,"content":{"mod":"fleet","props":{"usage":true}}}'
+credits=$(jq length "$APP/fleet-credits.json" 2>/dev/null || echo 0) # each has a row of its own
+usage="{\"id\":\"usage\",\"type\":\"block\",\"size\":{\"px\":$((140 + 27 * credits))},\"min\":120,\"content\":{\"mod\":\"fleet\",\"props\":{\"usage\":true}}}"
 edit() {
   jq "$1" --arg mod "$2" --argjson usage "$usage" "$layout" > "$layout.next"
   mv "$layout.next" "$layout"

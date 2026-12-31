@@ -312,6 +312,14 @@ export function parseUsage(stdout) {
   };
 }
 
+// OpenRouter's balance in dollars, from its answers about the account and the key; a key that can't
+// read the account's gives its own limit. Null when neither says.
+export function parseCredits(credits, key) {
+  const c = credits?.data, k = key?.data;
+  const [left, total] = c?.total_credits != null ? [c.total_credits - (c.total_usage ?? 0), c.total_credits] : [k?.limit_remaining ?? null, k?.limit ?? null];
+  return left == null && k?.usage_monthly == null ? null : { left, total, month: k?.usage_monthly ?? null, day: k?.usage_daily ?? null };
+}
+
 export function lastDays(today, n) {
   const [y, m, d] = today.split("-").map(Number);
   return Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, m - 1, d - (n - 1 - i))).toISOString().slice(0, 10));

@@ -3,6 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
 import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
+import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
@@ -96,8 +97,10 @@ export default class Fleet extends View {
       try { this.here = (await exec("hostname", ["-s"])).stdout.trim() || this.here; } catch {}
       cx.notify();
     });
+    const credits = (cx) => cx.spawn(async (cx) => { if (await readCredits()) cx.notify(); });
     round(cx);
-    cx.timer.every(60000, (cx) => round(cx));
+    credits(cx);
+    cx.timer.every(60000, (cx) => { round(cx); credits(cx); });
   }
 
   usageView(t) {
@@ -113,6 +116,7 @@ export default class Fleet extends View {
     const peak = Math.max(1, ...s.week.map((d) => d.tokens));
     return root
       .children(s.accounts.map((a) => this.account(t, a, now)))
+      .children([...CREDITS].map(([name, c]) => this.credit(t, name, c, now)))
       .child(h_flex().h(18).flex_none().gap(6).items_center().text_size(11.5)
         .child(h_flex().id("usage-today").gap(5).items_center()
           .tooltip(`${Math.round(s.cached * 100)}% of today's tokens were cache reads; the model wrote ${tokens(s.out)}`)
@@ -127,6 +131,21 @@ export default class Fleet extends View {
   gauge(t, v) {
     const color = v == null ? t.dim : v >= 90 ? t.blocked : v >= 70 ? t.working : t.done;
     return div().h(4).rounded(2).bg(t.raised).child(div().h_full().rounded(2).bg(color).w(`${v ?? 0}%`));
+  }
+
+  // A prepaid account: what is left, what this month took, and how much of the credit is used up.
+  credit(t, name, { left, total, month, day, at, error }, now) {
+    const money = (v) => price(v * 100);
+    const used = left != null && total ? Math.min(100, (1 - left / total) * 100) : null;
+    const tip = [left != null && total ? `${money(left)} left of ${money(total)}` : null, day != null ? `${money(day)} today` : null, at ? `read ${since(at, now)}` : null, error].filter(Boolean).join(" · ");
+    return h_flex().flex_none().gap(14).items_start()
+      .child(div().w(78).h(15).line_height("15px").flex_none().truncate().text_color(t.muted).child(name))
+      .child(v_flex().id(`credit-${name}`).flex_1().min_w(0).gap(3).tooltip(tip)
+        .child(h_flex().h(15).line_height("15px").gap(5).items_center().text_size(11)
+          .child(div().flex_none().text_color(left == null ? t.dim : t.foreground).child(left == null ? "–" : money(left)))
+          .child(div().flex_none().text_size(10.5).text_color(t.dim).child("left"))
+          .child(div().flex_1().min_w(0).truncate().text_right().text_color(error ? t.blocked : t.dim).child(error ? "can't read" : month != null ? `${money(month)} this month` : "")))
+        .child(this.gauge(t, used)));
   }
 
   // The 7d and 5h windows side by side, each with its reset; a reading whose reset has passed shows

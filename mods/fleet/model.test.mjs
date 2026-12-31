@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -256,6 +256,14 @@ test("cpuSample keeps a laptop's battery, and says when it runs low", () => {
   noteBattery(low, "m3", battery(12, true, true), 4);
   noteBattery(low, "pc", undefined, 4);
   assert.equal(low.size, 0);
+});
+
+test("parseCredits takes the account's balance, else the key's own limit", () => {
+  const key = { data: { usage_monthly: 50.5, usage_daily: 0, limit: null, limit_remaining: null } };
+  assert.deepEqual(parseCredits({ data: { total_credits: 100, total_usage: 74.5 } }, key), { left: 25.5, total: 100, month: 50.5, day: 0 });
+  assert.deepEqual(parseCredits(null, { data: { limit: 20, limit_remaining: 5, usage_monthly: 15 } }), { left: 5, total: 20, month: 15, day: null });
+  assert.deepEqual(parseCredits({ error: {} }, key), { left: null, total: null, month: 50.5, day: 0 });
+  assert.equal(parseCredits(null, null), null);
 });
 
 test("tokens shortens counts", () => {
