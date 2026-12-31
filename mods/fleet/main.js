@@ -144,7 +144,7 @@ export default class Fleet extends View {
         .child(h_flex().h(15).line_height("15px").gap(5).items_center().text_size(11)
           .child(div().flex_none().text_color(left == null ? t.dim : t.foreground).child(left == null ? "–" : money(left)))
           .child(div().flex_none().text_size(10.5).text_color(t.dim).child("left"))
-          .child(div().flex_1().min_w(0).truncate().text_right().text_color(error ? t.blocked : t.dim).child(error ? "can't read" : month != null ? `${money(month)} this month` : "")))
+          .child(div().flex_1().min_w(0).truncate().text_right().text_color(error ? t.blocked : t.dim).child(error ? "can't read" : month != null ? `${money(month)} in ${monthName(new Date(now).toISOString().slice(0, 7)).slice(0, 3)}` : "")))
         .child(this.gauge(t, used)));
   }
 

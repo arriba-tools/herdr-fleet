@@ -108,6 +108,10 @@ Click an agent and its list stays shut until the pointer comes back. An agent th
 
 Previews and copies go to a temporary folder. `~/.config/herdr-app/fleet-previews` links to it, because Herdr shows only pictures under its own folder.
 
+### The patch
+
+A mod can import only its own files, so the script clones Herdr's sidebar to `sheet-side-fleet` and patches the copy with `sidebar/patch.py`. Run it again after a Herdr update. If the patch no longer fits, it keeps the old copy and says so. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch.
+
 ### Usage
 
 Below the agents, each Claude account's 7-day and 5-hour limits, with time to reset and a bar that turns amber at 70% and red at 90%. Then tokens today and over 7 days across every machine, with a bar per day. Limits come from `~/.claude/statusline.sh`, which saves each session's to `/tmp/statusline-limits-<account>`, named by `CLAUDE_ALIAS`. An idle session keeps saving its last request's limits, so each account shows the highest reading of its latest window from any machine.
