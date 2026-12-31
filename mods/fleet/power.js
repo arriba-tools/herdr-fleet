@@ -1,7 +1,7 @@
-import { appHome, exec, readTextFile, setShared, shared } from "herdr";
+import { appHome, exec, readTextFile, setShared, shared, writeTextFile } from "herdr";
 import { base64 } from "./base64.js";
 import { LAST } from "./cpu.js";
-import { addPower, dayOf, monthlyCost, wattsOf } from "./model.js";
+import { addPower, dayOf, monthlyCost, utilityOf, wattsOf } from "./model.js";
 
 // The whole Mac's draw in watts, as its power controller (SMC) measures it.
 const SMC_PY = String.raw`import ctypes, struct
@@ -30,7 +30,8 @@ const PROBE = `case "$(uname)" in
 esac`;
 
 const EVERY = 60000, CONFIG_EVERY = 5 * 60000, NOTHING_FOR = 3600000;
-export const POWER = { rate: null, plan: "", machines: {}, log: null };
+// The price of a kWh in dollars and what it is, the ZIP code it came from, and other machines' watts.
+export const POWER = { rate: null, plan: "", zip: "", machines: {}, log: null };
 const read = new Map(); // machine → { at, all, gpu }
 let configAt = 0, ticked = 0;
 
@@ -43,6 +44,30 @@ async function readMachine(name) {
   read.set(name, { at: Date.now(), all: sum("ALL"), gpu: sum("GPU") });
 }
 
+const file = () => `${appHome()}/fleet-power.json`;
+const use = (c) => Object.assign(POWER, { rate: Number(c.rate) || null, plan: c.plan ?? "", zip: c.zip ?? "", machines: c.machines ?? {} });
+async function readConfig() { use(JSON.parse((await readTextFile(file())) ?? "{}")); }
+
+export async function setPrice(patch) {
+  const text = await readTextFile(file());
+  const config = { ...JSON.parse(text ?? "{}"), ...patch };
+  await writeTextFile(file(), `${JSON.stringify(config, null, 2)}\n`, text);
+  use(config);
+  ticked = 0;
+}
+
+// The whole table comes here to be searched, so the ZIP code goes nowhere.
+const TABLE = `for part in iou non_iou; do curl -fsSL -m 60 "https://data.openei.org/files/8563/$part""_zipcodes_2024.csv" | grep "^$1,"; done; exit 0`;
+
+// Takes the price from a ZIP code, or returns why it can't.
+export async function priceAt(zip) {
+  const r = await exec("bash", ["-c", TABLE, "table", zip], { timeout: 130000 });
+  const found = utilityOf(r.stdout);
+  if (!found) return r.stderr ? "couldn't get the price table" : `no price for ${zip}`;
+  await setPrice({ zip, rate: found.rate, plan: `${found.name}, average for homes in 2024` });
+  return null;
+}
+
 export const watts = (name) => wattsOf({ ...read.get(name), busy: LAST.get(name)?.busy }, POWER.machines[name ?? "here"]);
 
 // Adds up what each connected machine drew since the last minute. It counts only time that Fleet watched.
@@ -53,7 +78,7 @@ export async function tickPower(machines) {
   ticked = now;
   if (now - configAt > CONFIG_EVERY) {
     configAt = now;
-    try { const c = JSON.parse((await readTextFile(`${appHome()}/fleet-power.json`)) ?? "{}"); Object.assign(POWER, { rate: Number(c.rate) || null, plan: c.plan ?? "", machines: c.machines ?? {} }); } catch { POWER.rate = null; }
+    await readConfig().catch(() => { POWER.rate = null; });
   }
   if (!POWER.rate) return false;
   const up = machines.filter((m) => m.state === "connected").map((m) => m.name);

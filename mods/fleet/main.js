@@ -1,5 +1,5 @@
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { InputState, Input, v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
 import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
@@ -12,11 +12,12 @@ import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
 import { SignIn, openSignIn } from "./signin.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
-import { POWER, measured, powerCost, tickPower, watts } from "./power.js";
+import { POWER, measured, powerCost, priceAt, setPrice, tickPower, watts } from "./power.js";
 import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
+const cents = (rate) => (rate ? String(Math.round(rate * 1000) / 10) : "");
 const WATTS = "#d8cc96", COST = "#8fc99d"; // soft yellow and green
 const PANE_W = 400;
 const METER_H = 24;
@@ -397,7 +398,7 @@ export default class Fleet extends View {
       .child(div().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(parts.join(" · ")))
       .child(div().flex_1())
       .when(this.width >= 600, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`CPU every ${c.every} s`)))
-      .child(this.button(t, "fleet-settings", "settings", "Settings", this.tune, (_e, cx) => { this.tune = !this.tune; cx.notify(); }))
+      .child(this.button(t, "fleet-settings", "settings", "Settings", this.tune, (_e, cx) => { this.tune = !this.tune; if (this.tune) this.priceFields(); cx.notify(); }))
       .when(!this.docked, (el) => el.child(this.button(t, "fleet-close", "x", "Close", false, () => closeOverlay(props().overlay))));
   }
 
@@ -433,11 +434,50 @@ export default class Fleet extends View {
               .hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
               .on_click(() => setShared("fleet.settings", pick(v))).child(label))));
       }))
+      .when(Boolean(this.zip), (el) => el.child(this.priceRow(t)))
       .child(h_flex().gap(8).items_center()
         .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child("Mattermost"))
         .when(Boolean(MATTERMOST.me), (el) => el.child(div().text_size(11.5).child(`@${MATTERMOST.me}`)))
         .child(div().id("set-mattermost").px(7).h(20).flex().items_center().rounded(4).bg(t.raised).text_size(11.5).text_color(t.dim).cursor_pointer().hover((x) => x.text_color(t.foreground)).on_mouse_down("left", stop)
           .on_click((_e, cx) => { if (MATTERMOST.me) cx.spawn(async (cx) => { await signOut(); cx.notify(); }); else openSignIn(); }).child(MATTERMOST.me ? "Sign out" : "Sign in…")));
+  }
+
+  priceFields() {
+    const field = (placeholder, value, apply) => {
+      const input = InputState.new({ placeholder, value });
+      for (const event of ["submit", "blur"]) input.on(event, (_e, cx) => apply(input.value().trim(), cx));
+      return input;
+    };
+    this.priceNote = null;
+    this.zip = field("ZIP", POWER.zip, (zip, cx) => {
+      if (zip === POWER.zip || this.pricing) return;
+      if (!/^\d{5}$/.test(zip)) { this.priceNote = "a ZIP code has 5 digits"; cx.notify(); return; }
+      this.pricing = true;
+      this.priceNote = "looking up the price…";
+      cx.notify();
+      cx.spawn(async (cx) => {
+        this.priceNote = await priceAt(zip).catch((e) => String(e?.message ?? e));
+        this.pricing = false;
+        this.cents.set_value(cents(POWER.rate));
+        cx.notify();
+      });
+    });
+    this.cents = field("price", cents(POWER.rate), (text, cx) => {
+      if (text === cents(POWER.rate)) return;
+      const rate = text ? Number(text.replace(/¢$/, "")) / 100 : null;
+      if (rate != null && !(rate > 0 && rate < 5)) { this.priceNote = "cents for a kWh, such as 32.5"; cx.notify(); return; }
+      this.priceNote = null;
+      cx.spawn(async (cx) => { await setPrice({ rate, plan: rate ? "your own price" : "" }); cx.notify(); });
+    });
+  }
+
+  priceRow(t) {
+    const box = (input, width) => Input.new(input).w(width).h(22).px(6).items_center().rounded(4).border_1().border_color(t.input).bg(t.raised).text_size(11.5).text_color(t.foreground);
+    return h_flex().gap(8).items_center().on_mouse_down("left", stop)
+      .child(div().w(92).flex_none().text_size(11.5).text_color(t.dim).child("Electricity"))
+      .child(box(this.zip, 58)).child(box(this.cents, 50))
+      .child(div().flex_none().text_size(11.5).text_color(t.dim).child("¢/kWh"))
+      .child(div().id("price-plan").flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).tooltip("A ZIP code fills in its utility's average price for homes. Type over it with the price on your bill.").child(this.priceNote ?? POWER.plan));
   }
 
   // One in a wait has something running, whatever it reports.

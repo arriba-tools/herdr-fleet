@@ -39,7 +39,7 @@ Each machine is a card:
 - **Header:** a green dot when hc is connected, the name, and CPU, GPU, memory and disk use.
 - **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU, a teal bar for memory and a yellow one for the home folder's disk, in the header's order and each red from 90%; then the last 24 CPU totals.
 - **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
-- **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once you give a price in `~/.config/herdr-app/fleet-power.json`. The header adds them up.
+- **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once Fleet has a [price](#power-cost). The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed and working, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.
@@ -60,15 +60,18 @@ The gear opens settings, shared by every copy:
 | Offline machines | show or hide |
 | Stopped EC2 | show or hide stopped instances |
 | EC2 cost | show or hide what EC2 cost this month, hidden by default |
+| Electricity | a ZIP code or your own price, for the [cost of power](#power-cost) |
 | Alerts | on or off |
 
 ### Power cost
+
+In `~/.config/herdr-app/fleet-power.json`:
 
 ```json
 { "rate": 0.36, "plan": "tier 2, with tax", "machines": { "build-box": [14, 100] } }
 ```
 
-`rate` is the price of a kWh in dollars. A Mac measures its own draw. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
+Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
 
 ### EC2
 

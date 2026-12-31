@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -268,6 +268,13 @@ test("parseCredits takes the account's balance, else the key's own limit", () =>
 
 test("wattsOf measures, else estimates from CPU use", () => {
   assert.deepEqual([wattsOf({ all: 50, busy: 90 }, [1, 2]), wattsOf({ busy: 25 }, [20, 100]), wattsOf({ busy: 140, gpu: 10 }, [20, 100]), wattsOf({ busy: 25 }, undefined), wattsOf({}, [20, 100])].map((w) => w && Math.round(w * 10) / 10), [55, 40, 111, null, null]);
+});
+
+test("utilityOf prefers a utility's own full service", () => {
+  const row = (name, service, ownership, home) => `10001,1,${name},NY,${service},${ownership},0.2,0.1,${home}`;
+  assert.deepEqual(utilityOf([row('"Power, Light Co"', "Delivery", "Investor Owned", 0.24), row("Cheap Energy", "Bundled", "Retail Power Marketer", 0.1), row('"Power, Light Co"', "Bundled", "Investor Owned", 0.356616)].join("\n")), { name: "Power, Light Co", rate: 0.3566 });
+  assert.deepEqual(utilityOf(row("Cheap Energy", "Bundled", "Retail Power Marketer", 0.1738)), { name: "Cheap Energy", rate: 0.1738 });
+  assert.deepEqual([utilityOf(""), utilityOf(undefined), utilityOf(row("X", "Bundled", "Municipal", 0))], [null, null, null]);
 });
 
 test("monthlyCost takes the average draw, with time away as none", () => {

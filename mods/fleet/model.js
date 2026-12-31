@@ -224,6 +224,16 @@ export function cpuSample(j, at = Date.now(), load = null) {
   };
 }
 
+// The utility of a ZIP code and its price for homes in dollars a kWh, from the ZIP's lines of OpenEI's
+// table: zip, id, name, state, service, ownership, then the commercial, industrial and home prices. A
+// utility's own full service comes before a reseller's; one that only delivers has no full price.
+export function utilityOf(lines) {
+  const rows = String(lines ?? "").split("\n").map((line) => [...line.matchAll(/("([^"]*)"|[^,]*)(?:,|$)/g)].map((m) => (m[2] ?? m[1]).trim()))
+    .map(([, , name, , service, ownership, , , home]) => ({ name, service, reseller: /marketer/i.test(ownership ?? ""), rate: Number(home) })).filter((r) => r.service === "Bundled" && r.rate > 0);
+  const best = rows.find((r) => !r.reseller) ?? rows[0];
+  return best ? { name: best.name, rate: Math.round(best.rate * 10000) / 10000 } : null;
+}
+
 const SUPPLY = 1.1; // what a power supply takes besides
 const POWER_DAYS = 30, MONTH_HOURS = 730;
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
