@@ -35,7 +35,8 @@ EDITS = {
         ('        const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;\n',
          '        const folded = (choices[a.address] ?? (under ? under.folded : layoutOptions().helpers === "folded")) && !forced;\n'),
         ("          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];\n",
-         "          ...(folded ? (under ? under.needing(kids) : []) : kids).map(k => this.subRow(t, a.address, k, shown, listed, byPriority))];\n"),
+         "          ...(folded && under ? under.needing(t, a.address, kids, k => this.subRow(t, a.address, k, shown, listed, byPriority))\n"
+         "            : folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];\n"),
         ('const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };\n',
          'const sections = { blocked: "Needs you", done: "Done", working: "Working", recent: "Recently idle", idle: "Idle" };\n'),
         ("div().id(`agent-icon-${a.address}`).flex_none().child(pic)\n",

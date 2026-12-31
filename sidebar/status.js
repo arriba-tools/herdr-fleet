@@ -39,8 +39,23 @@ function blocked() {
   return out;
 }
 
-// Folding an agent leaves its helpers that need you in view.
-const needing = (kids) => kids.filter((k) => k.status === "blocked").map((k, i, all) => ({ ...k, lines: [i === all.length - 1 ? "└" : "├"] }));
+const FEW = 2;
+const opened = new Set(); // agents whose line of helpers that need you is open
+
+// Folding an agent leaves its helpers that need you in view: a few as rows, more as one line that
+// opens on a click.
+function needing(t, parent, kids, draw) {
+  const waiting = kids.filter((k) => k.status === "blocked");
+  const rows = () => waiting.map((k, i) => draw({ ...k, lines: [i === waiting.length - 1 ? "└" : "├"] }));
+  if (waiting.length <= FEW) return rows();
+  const open = opened.has(parent);
+  return [h_flex().id(`needing-${parent}`).h(26).pl(28).pr(8).gap(6).rounded(7).flex_none().items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => { if (!opened.delete(parent)) opened.add(parent); cx.notify(); })
+    .child(div().self_start().mt(-4).w(9).h(17).flex_none().border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input))
+    .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.blocked))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.blocked).child(`${waiting.length} helpers need you`)),
+  ...(open ? rows() : [])];
+}
 
 // Herdr's grouping by status, which names each agent's space, plus "Recently idle"; the sort
 // applies within a group. Herdr's `since` is when the status began; the list's own record starts
