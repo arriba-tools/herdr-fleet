@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { cpuSample, parseProbe } from "./model.js";
+import { cpuSample, noteBattery, parseProbe } from "./model.js";
 
 // One call per machine and refresh. The PATH covers machines that keep wait-arriba where a non-login
 // shell doesn't look. Windows stops after LOAD: it has no load average, and hc's sh there has no awk.
@@ -26,6 +26,7 @@ const STUCK_AFTER = 45000;
 export const SAMPLES = { count: 0 };
 export const LAST = new Map();
 export const HISTORY = new Map();
+export const LOW = new Map();
 
 async function print(machine) {
   const opts = { on: machine, timeout: 20000 };
@@ -56,6 +57,7 @@ export async function sample(machine, fresh = 0) {
     const { json, load, top, waits, units } = await print(machine);
     const s = { ...cpuSample(json, Date.now(), load), top, waits, units };
     LAST.set(machine, s);
+    noteBattery(LOW, machine, s.battery, now);
     const h = HISTORY.get(machine) ?? [];
     h.push(s.busy);
     if (h.length > HISTORY_KEEP) h.splice(0, h.length - HISTORY_KEEP);

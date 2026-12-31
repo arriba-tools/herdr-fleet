@@ -174,6 +174,7 @@ export function cpuSample(j, at = Date.now(), load = null) {
     load,
     ...(j?.disk?.total ? { disk: { used: 100 - (j.disk.available_percent ?? (j.disk.available / j.disk.total) * 100), free: j.disk.available, total: j.disk.total } } : {}),
     ...(Array.isArray(j?.gpus) ? { gpus: j.gpus.map((g) => ({ name: g.name, busy: g.busy_percent ?? 0, used: g.memory?.used ?? null, total: g.memory?.total ?? null })) } : {}),
+    ...(j?.battery ? { battery: { left: j.battery.percent, state: j.battery.charging ? "charging" : j.battery.plugged_in ? "plugged in" : "on battery" } } : {}),
   };
 }
 
@@ -181,6 +182,14 @@ const gib = (bytes) => `${(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0
 
 export const diskFree = (d) => `${gib(d.free)} free`;
 export const diskTip = (d) => `Home folder's disk: ${gib(d.free)} free of ${gib(d.total)}, red from 90% used`;
+
+export const lowBattery = (b) => b?.state === "on battery" && Math.round(b.left) <= 20;
+
+// Keeps in `low` since when each machine's battery has been low.
+export function noteBattery(low, machine, battery, now) {
+  if (!lowBattery(battery)) low.delete(machine);
+  else if (!low.has(machine)) low.set(machine, now);
+}
 
 export const gpuTip = (g) => [g.name, `${Math.round(g.busy)}% busy`, g.total ? `${gib(g.used)} of ${gib(g.total)}` : "shares the machine's memory"].join(" · ");
 

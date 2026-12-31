@@ -6,7 +6,7 @@
 
 ## Install
 
-Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, or 1.4 for its GPU too. Then, on the computer running Herdr:
+Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, 1.4 for its GPU too, or 1.8 for a laptop's battery. Then, on the computer running Herdr:
 
 ```sh
 git clone https://github.com/arriba-tools/herdr-fleet
@@ -38,7 +38,7 @@ Each machine is a card:
 
 - **Header:** a green dot when hc is connected, the name, and CPU, GPU, memory and disk use.
 - **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU, a teal bar for memory and a yellow one for the home folder's disk, in the header's order and each red from 90%; then the last 24 CPU totals.
-- **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk.
+- **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** blocked, failed, working and recently done, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
 - **Programs:** shells running something other than their prompt.

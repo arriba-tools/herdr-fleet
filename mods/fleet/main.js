@@ -1,15 +1,15 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, diskFree, diskTip } from "./model.js";
-import { LAST, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, diskFree, diskTip } from "./model.js";
+import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { GITHUB, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
-import { closeStray, noticeBar, noticeList, watchNotices } from "./notices.js";
+import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
 const CARD_W = 340;
@@ -27,6 +27,7 @@ const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 const fade = (c) => String(c).slice(0, 7) + "8c";
 const since = (at, now) => (now - at < 60000 ? "just now" : `${age(at, now)} ago`);
 const conf = () => settings(shared("fleet.settings"));
+const pulses = (machine) => Date.now() - LOW.get(machine) < PULSE_MS;
 const ALERT = { at: 0, badge: null, seen: new Set(), seeded: false }; // one per build, shared by its copies
 
 export default class Fleet extends View {
@@ -57,6 +58,8 @@ export default class Fleet extends View {
     cx.timer.every(1000, (cx) => {
       if (window()?.visible !== false && Date.now() - this.round >= conf().every * 1000) this.cpu(cx);
       this.alert();
+      const pulsing = [...LOW.keys()].filter(pulses).length;
+      if (pulsing !== this.pulsing) { this.pulsing = pulsing; cx.notify(); }
     });
     cx.timer.every(MACHINES_EVERY, (cx) => cx.spawn(async (cx) => { await this.machines(); cx.notify(); }));
   }
@@ -425,7 +428,8 @@ export default class Fleet extends View {
     if (m.shells) foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
     const work = jobs(m.name, LAST);
     if (work.length > JOBS_SHOWN) foot.push(`${work.length - JOBS_SHOWN} more jobs`);
-    return v_flex().id(`card-${key}`).gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
+    return v_flex().id(`card-${key}`).relative().gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
+      .when(up && LOW.has(m.name), (el) => el.child(glow(t.blocked, 8, pulses(m.name))))
       .child(h_flex().gap(8).items_center()
         .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
         .child(div().font_semibold().truncate().child(m.name ?? this.here))
@@ -439,7 +443,9 @@ export default class Fleet extends View {
         .when(s?.disk != null, (el) => el.child(this.bar(t, `disk-${key}`, s.disk.used, t.ansi3, diskTip(s.disk))))
         .child(div().flex_1())
         .child(this.history(t, m.name, key, c)))
-      .child(div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
+      .child(h_flex().gap(8).items_center().text_size(11)
+        .child(div().flex_1().min_w(0).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
+        .when(s?.battery != null, (el) => el.child(this.battery(t, s.battery, key))))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
       .children(m.programs.map((p) => this.programRow(t, p)))
@@ -459,6 +465,18 @@ export default class Fleet extends View {
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
+  }
+
+  battery(t, b, key) {
+    const color = lowBattery(b) ? t.blocked : b.state === "charging" ? t.ansi2 : t.muted;
+    const left = Math.round(b.left);
+    return h_flex().id(`battery-${key}`).flex_none().gap(5).items_center().tooltip(`Battery: ${left}% left, ${b.state}. Red from 20% when not plugged in.`)
+      .child(h_flex().flex_none().gap(1).items_center()
+        .child(div().w(20).h(10).p(1).rounded(3).border_1().border_color(color)
+          .child(div().h(6).w(Math.max(1, Math.round((left / 100) * 16))).rounded(1).bg(color)))
+        .child(div().w(2).h(4).rounded(1).bg(color)))
+      .child(div().font_semibold().text_color(lowBattery(b) ? t.blocked : t.foreground).child(pct(b.left)))
+      .child(div().text_color(t.dim).child(b.state));
   }
 
   // Each program's share of the whole machine, so they add up to at most 100%.

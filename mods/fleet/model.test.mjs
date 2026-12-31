@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -220,6 +220,20 @@ test("cpuSample keeps the home folder's disk", () => {
   assert.equal(diskFree(s.disk), "36 GiB free");
   assert.equal(diskTip(s.disk), "Home folder's disk: 36 GiB free of 1000 GiB, red from 90% used");
   assert.equal(cpuSample({ cpu: { busy_percent: 5, cpus: 2 } }).disk, undefined);
+});
+
+test("cpuSample keeps a laptop's battery, and says when it runs low", () => {
+  const battery = (percent, charging, plugged_in) => cpuSample({ cpu: { busy_percent: 5, cpus: 2 }, battery: { percent, charging, plugged_in } }).battery;
+  assert.deepEqual([battery(15, true, true), battery(100, false, true), battery(63.4, false, false)],
+    [{ left: 15, state: "charging" }, { left: 100, state: "plugged in" }, { left: 63.4, state: "on battery" }]);
+  assert.deepEqual([battery(15, true, true), battery(20.4, false, false), battery(21, false, false), battery(5, false, true)].map(lowBattery), [false, true, false, false]);
+  assert.equal("battery" in cpuSample({ cpu: { busy_percent: 5 }, battery: null }), false);
+  const low = new Map();
+  for (const [now, ...b] of [[1, 30, false, false], [2, 19, false, false], [3, 12, false, false]]) noteBattery(low, "m3", battery(...b), now);
+  assert.deepEqual([...low], [["m3", 2]], "since it first ran low");
+  noteBattery(low, "m3", battery(12, true, true), 4);
+  noteBattery(low, "pc", undefined, 4);
+  assert.equal(low.size, 0);
 });
 
 test("tokens shortens counts", () => {
