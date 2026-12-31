@@ -504,8 +504,8 @@ export function agentNotices(agents, read = {}) {
 }
 
 const AUTHOR = "author{login __typename}";
-const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText}}`;
-const THREAD = `__typename ... on PullRequest{state isDraft headRefOid viewerDidAuthor viewerLatestReview{state commit{oid}} viewerLatestReviewRequest{id} mergeStateStatus baseRefName ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText comments(first:10){nodes{bodyText}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
+const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText url}}`;
+const THREAD = `__typename ... on PullRequest{state isDraft headRefOid viewerDidAuthor viewerLatestReview{state commit{oid}} viewerLatestReviewRequest{id} mergeStateStatus baseRefName ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText url comments(first:10){nodes{bodyText url}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
 
 // One GraphQL query for the pull requests and issues of these notifications.
 export function threadsQuery(items) {
@@ -536,7 +536,7 @@ function mergeable(p, { viewerPermission, viewerDefaultMergeMethod }) {
   return ready ? { head: p.headRefOid, method: viewerDefaultMergeMethod.toLowerCase(), base: p.baseRefName } : null;
 }
 
-// The answer to threadsQuery, as each item's {status, facts, updates, detail, approve, merge, unsure}, in order; {} for
+// The answer to threadsQuery, as each item's {status, facts, updates, detail, link, approve, merge, unsure}, in order; {} for
 // one that could not be read, null when nothing could. The updates are what others did since you last
 // read the thread, else the last thing a person did, else its description.
 export function parseThreads(stdout, items) {
@@ -547,26 +547,28 @@ export function parseThreads(stdout, items) {
   return items.map((n, i) => {
     const p = data[`n${i}`]?.issueOrPullRequest;
     if (!p) return {};
-    const event = (who, at, kind, ...texts) => {
+    const event = (who, at, kind, url, ...texts) => {
       const lines = texts.flatMap((s) => String(s ?? "").split("\n")).map((s) => s.trim()).filter(Boolean);
       const bot = who?.__typename === "Bot";
       const cut = bot && lines.length > BOT_LINES;
-      return { by: who?.login ?? "someone", bot, kind, at: Date.parse(at) || 0, lines: cut ? [...lines.slice(0, BOT_LINES), "…"] : lines };
+      return { by: who?.login ?? "someone", bot, kind, url, at: Date.parse(at) || 0, lines: cut ? [...lines.slice(0, BOT_LINES), "…"] : lines };
     };
     const all = [
-      ...p.comments.nodes.map((c) => event(c.author, c.createdAt, "commented", c.bodyText)),
-      ...(p.reviews?.nodes ?? []).filter((r) => REVIEWS[r.state]).map((r) => event(r.author, r.submittedAt, REVIEWS[r.state], r.bodyText, ...r.comments.nodes.map((c) => c.bodyText))),
-      ...(p.mergedAt ? [event(p.mergedBy, p.mergedAt, "merged it")] : []),
+      ...p.comments.nodes.map((c) => event(c.author, c.createdAt, "commented", c.url, c.bodyText)),
+      ...(p.reviews?.nodes ?? []).filter((r) => REVIEWS[r.state]).map((r) => event(r.author, r.submittedAt, REVIEWS[r.state], (!r.bodyText && r.comments.nodes[0]?.url) || r.url, r.bodyText, ...r.comments.nodes.map((c) => c.bodyText))),
+      ...(p.mergedAt ? [event(p.mergedBy, p.mergedAt, "merged it", null)] : []),
     ].filter((e) => e.by !== me).sort((a, b) => b.at - a.at);
     const news = all.filter((e) => e.at > n.seen);
     const said = news.find((e) => e.lines.length);
+    const link = (said ?? news.find((e) => e.url))?.url; // to what the row quotes, not only its page
     const state = p.state === "OPEN" && p.isDraft ? "draft" : p.state.toLowerCase();
-    const opened = event(p.author, p.createdAt, "opened it", p.bodyText);
+    const opened = event(p.author, p.createdAt, "opened it", null, p.bodyText);
     return {
       status: { name: state[0].toUpperCase() + state.slice(1), state: p.__typename === "Issue" && state === "closed" ? "merged" : state },
       facts: p.__typename === "PullRequest" ? { added: p.additions, removed: p.deletions, checks: CHECKS[p.commits.nodes[0]?.commit.statusCheckRollup?.state] ?? null, review: state === "open" ? DECISIONS[p.reviewDecision] ?? null : null } : null,
       updates: news.length ? news : [all.find((e) => !e.bot) ?? (opened.by === me ? all[0] : null) ?? opened],
       detail: said ? `${said.by}: ${said.lines[0].slice(0, 200)}` : "",
+      ...(link ? { link } : {}),
       approve: approvable(p, data[`n${i}`].viewerPermission),
       merge: mergeable(p, data[`n${i}`]),
       unsure: p.state === "OPEN" && p.mergeStateStatus === "UNKNOWN", // GitHub is still working it out

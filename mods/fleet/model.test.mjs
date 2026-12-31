@@ -352,6 +352,12 @@ test("parseThreads gives each thread's state and what others did since you read 
   assert.deepEqual([c.status.name, c.updates.map((u) => [u.by, u.kind, u.lines])], ["Draft", [["ann", "opened it", ["Why", "How"]]]]);
   assert.deepEqual([d.status, d.facts, d.updates[0].lines], [{ name: "Closed", state: "merged" }, null, ["1", "2", "3", "4", "…"]]);
   assert.deepEqual(e, {});
+  const linked = (extra) => parseThreads(JSON.stringify({ data: { viewer: { login: "me" }, n0: { issueOrPullRequest: pull(extra) } } }), items.slice(0, 1))[0].link;
+  const said = (login, at, text, url) => ({ ...comment(login, at, text), url });
+  const reviewed = (bodyText, ...urls) => ({ reviews: { nodes: [{ author: who("cat"), submittedAt: "2026-12-12T00:00:00Z", state: "COMMENTED", bodyText, url: "#review", comments: { nodes: urls.map((url) => ({ bodyText: "nit", url })) } }] } });
+  assert.equal(linked({ comments: { nodes: [said("bob", old, "old", "#1"), said("bob", fresh, "new", "#2"), said("me", "2026-12-13T00:00:00Z", "mine", "#3")] } }), "#2", "the newest that isn't yours");
+  assert.deepEqual([linked(reviewed("Looks good", "#a")), linked(reviewed("", "#a", "#b")), linked(reviewed(""))], ["#review", "#a", "#review"]);
+  assert.equal(linked({ comments: { nodes: [said("bob", old, "old", "#1")] } }), undefined, "nothing new to go to");
   assert.equal(parseThreads("gh: no", items), null);
   const read = (permission, extra) => parseThreads(JSON.stringify({ data: { viewer: { login: "me" }, n0: { viewerPermission: permission, viewerDefaultMergeMethod: "SQUASH", issueOrPullRequest: pull({ headRefOid: "abc", viewerDidAuthor: false, viewerLatestReview: null, viewerLatestReviewRequest: null, ...extra }) } } }), items.slice(0, 1))[0];
   const approve = (...args) => read(...args).approve;
