@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, parseWait, waitLabel, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, placeWaits, parseWait, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -96,16 +96,17 @@ test("columns puts each card in the shortest column", () => {
 test("parseProbe reads load, top programs, waits and units after the JSON", () => {
   const out = parseProbe([
     '{"cpu":{}}', "LOAD { 4.04 5.47 6.14 }", "TOP 424 9 python", "TOP 66 12 Google Chrome Helper",
-    "WAIT    01:40:08 wait-arriba log --on desktop-pc --pattern rc [0-9]+ --timeout 23h D:/out/kf19.log",
-    "WAIT 1-02:00:00 /home/n/.local/bin/wait-arriba file run_309.rc --timeout 24h --interval 120s",
-    "WAIT       00:20 wait-arriba unit i1302b-selftest",
+    "WAIT -,40,30,1200    01:40:08 wait-arriba log --on desktop-pc --pattern rc [0-9]+ --timeout 23h D:/out/kf19.log",
+    "WAIT - 1-02:00:00 /home/n/.local/bin/wait-arriba file run_309.rc --timeout 24h --interval 120s",
+    "WAIT -,7       00:20 wait-arriba unit i1302b-selftest",
     "UNIT 19948 i1302-s6.service /usr/bin/bash /home/n/stage6.sh", "",
   ].join("\r\n"));
   assert.deepEqual(out.json, { cpu: {} });
   assert.equal(out.load, 4.04);
   assert.deepEqual(out.top, [{ cpu: 424, count: 9, name: "python" }, { cpu: 66, count: 12, name: "Google Chrome Helper" }]);
   assert.equal(out.waits[0].command, "wait-arriba log --on desktop-pc --pattern rc [0-9]+ --timeout 23h D:/out/kf19.log");
-  assert.deepEqual(out.waits.map(({ command, ...w }) => w), [
+  assert.deepEqual(out.waits.map((w) => w.parents), [[40, 30, 1200], [], [7]]);
+  assert.deepEqual(out.waits.map(({ command, parents, ...w }) => w), [
     { secs: 6008, check: "log", on: "desktop-pc", timeout: "23h", target: "kf19.log" },
     { secs: 93600, check: "file", on: null, timeout: "24h", target: "run_309.rc" },
     { secs: 20, check: "unit", on: null, timeout: null, target: "i1302b-selftest" },
@@ -116,24 +117,36 @@ test("parseProbe reads load, top programs, waits and units after the JSON", () =
 });
 
 test("parseWait finds what is waited for wherever the options are", () => {
-  const target = (args) => parseWait(`00:10 wait-arriba ${args}`).target;
+  const target = (args) => parseWait(`- 00:10 wait-arriba ${args}`).target;
   assert.deepEqual([
     "log --pattern 'D': '3.8'|Traceback|chain exit a/run6.log --existing --timeout 20m", "log --pattern to 1e-19 run7.out --timeout 9m30s --existing",
     "log --pattern zeros less poles --existing --timeout 120m logs/half.log", "log --existing --pattern row W .*x|Traceback s3/shift.log --timeout 110",
     "log /out/L5.log -p iteration 1 --timeout 595", "log -p done --timeout=5m run.log -- kill 42", "log --existing -p done run.log",
   ].map(target), ["run6.log", "run7.out", "half.log", "shift.log", "L5.log", "run.log", "run.log"]);
   assert.deepEqual([target("proc --full case --timeout 360m"), target("mem --on pc --available-below 3GiB --timeout 6h"), target("idle --for 1m")], ["case", null, null]);
-  assert.deepEqual(["log -p x a/run.log", "proc --full case", "mem --used-below 50%", "idle", "unit b.service"].map((args) => waitLabel(parseWait(`00:10 wait-arriba ${args}`))),
-    ["waiting for run.log", "waiting for process case", "waiting for memory", "waiting for an idle machine", "waiting for b.service"]);
+  assert.deepEqual(["log -p x a/run.log", "proc --full case", "mem --used-below 50%", "idle", "unit b.service"].map((args) => waitLabel(parseWait(`- 00:10 wait-arriba ${args}`))),
+    ["run.log", "process case", "memory", "an idle machine", "b.service"]);
 });
 
-test("jobs puts each wait on the machine it watches, with that machine's units", () => {
-  const samples = new Map([
-    [null, { waits: [{ secs: 5, check: "log", on: "pc" }, { secs: 9, check: "file", on: null }] }],
-    ["pc", { waits: [{ secs: 7, check: "unit", on: null }], units: [{ secs: 100, id: "run" }] }],
-  ]);
-  assert.deepEqual(jobs("pc", samples).map((j) => [j.kind, j.secs, j.from]), [["unit", 100, undefined], ["wait", 7, "pc"], ["wait", 5, null]]);
-  assert.deepEqual(jobs(null, samples).map((j) => j.secs), [9]);
+test("waitProgress says how far a wait is toward its limit", () => {
+  assert.deepEqual(["90", "9m30s", "1.5h", "120m", "500ms", "x", null].map(duration), [90, 570, 5400, 7200, 0.5, null, null]);
+  assert.deepEqual([waitProgress({ secs: 300, timeout: "20m" }), waitProgress({ secs: 3700, timeout: "7600" }), waitProgress({ secs: 99, timeout: "90" }), waitProgress({ secs: 60, timeout: null })],
+    [{ share: 0.25, text: "5m of 20m" }, { share: 3700 / 7600, text: "1h of 2h" }, { share: 1, text: "1m of 1m" }, { share: null, text: "1m" }]);
+});
+
+test("placeWaits gives a wait to the working agent that started it, else to the machine it watches", () => {
+  const agent = (address, status, ...pids) => ({ address, status, pids });
+  const machines = [{ name: null, agents: [agent("t1", "working", 10), agent("t2", "blocked", 20)] }, { name: "pc", agents: [agent("pc/t1", "working", 10, 11)] }];
+  const wait = (id, parents, extra) => ({ id, parents, secs: 60, timeout: "1h", on: null, ...extra });
+  const { agents, rest } = placeWaits(machines, new Map([
+    [null, { waits: [wait("a", [5, 10]), wait("b", [6, 10], { on: "pc", timeout: "5m" }), wait("c", [20]), wait("d", [99], { on: "pc" }), wait("e", [], { on: "elsewhere" })] }],
+    ["pc", { waits: [wait("f", [11, 1])] }], ["pi", {}],
+  ]));
+  const ids = (map) => Object.fromEntries([...map].map(([k, list]) => [k, list.map((w) => w.id)]));
+  assert.deepEqual(ids(agents), { t1: ["b", "a"], "pc/t1": ["f"] });
+  assert.deepEqual(ids(rest), { null: ["c", "e"], pc: ["d"] });
+  assert.deepEqual(jobs([{ secs: 100, id: "run" }], rest.get("pc")).map((j) => [j.kind, j.id, j.from]), [["unit", "run", undefined], ["wait", "d", null]]);
+  assert.deepEqual(jobs(undefined, undefined), []);
 });
 
 test("capacity adds up busy CPUs and finds the machine with the most idle ones", () => {

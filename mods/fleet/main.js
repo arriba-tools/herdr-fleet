@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, waitLabel, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
@@ -229,8 +229,9 @@ export default class Fleet extends View {
     if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");
     cards = order(cards, c.sort, c.dir[c.sort], (m) => busyness(HISTORY.get(m.name), LAST.get(m.name)), (m) => m.name ?? this.here);
     const all = counts(cards.flatMap((m) => m.agents));
+    this.waits = placeWaits(cards, LAST);
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
-    const cols = columns(cards, n, (m) => 5 + this.shown(m, c).length + m.programs.length + Math.min(JOBS_SHOWN, jobs(m.name, LAST).length));
+    const cols = columns(cards, n, (m) => 5 + this.shown(m, c).length + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
     const cap = capacity(cards, LAST);
     const body = !this.list
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
@@ -414,7 +415,7 @@ export default class Fleet extends View {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
-    const work = jobs(m.name, LAST);
+    const work = this.jobs(m.name);
     const foot = [];
     if (m.shells && c.idle === "show") foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
     if (work.length > JOBS_SHOWN) foot.push(`${work.length - JOBS_SHOWN} more jobs`);
@@ -479,15 +480,24 @@ export default class Fleet extends View {
         .child(div().font_semibold().text_color(p.share >= 90 ? t.blocked : t.foreground).child(`${p.share}%`))));
   }
 
+  jobs(name) { return jobs(LAST.get(name)?.units, this.waits.rest.get(name)); }
+
+  // How long a wait has run, against its limit.
+  progress(t, w) {
+    const { share, text } = waitProgress(w);
+    return h_flex().flex_none().gap(6).items_center()
+      .when(share != null, (el) => el.child(div().w(44).h(4).rounded(2).overflow_hidden().bg(t.selected).child(div().h_full().w(Math.max(2, Math.round(share * 44))).rounded(2).bg(t.accent))))
+      .child(h_flex().when(share != null, (el) => el.w(66)).justify_end().text_size(11).text_color(t.dim).child(text));
+  }
+
   jobRow(t, j, id) {
     const wait = j.kind === "wait";
     const from = wait && j.from !== (j.on ?? j.from) ? ` from ${j.from ?? this.here}` : "";
-    const tip = wait ? `${j.command}${from}` : `${j.id}.service: ${j.command}`;
-    return h_flex().id(`j-${id}`).gap(6).px(4).h(20).items_center().rounded(4).tooltip(tip)
+    return h_flex().id(`j-${id}`).gap(6).px(4).h(20).items_center().rounded(4).tooltip(wait ? `${j.command}${from}` : `${j.id}.service: ${j.command}`)
       .child(div().w(12).flex_none().text_center().text_color(t.muted).child(wait ? "◷" : "▸"))
-      .child(div().flex_none().max_w(wait ? 220 : 170).truncate().text_color(t.muted).child(wait ? waitLabel(j) : j.id))
+      .child(div().flex_none().max_w(wait ? 200 : 170).truncate().text_color(t.muted).child(wait ? `waiting for ${waitLabel(j)}` : j.id))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(wait ? from.trim() : brief(j.command)))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(wait && j.timeout ? `${span(j.secs)} of ${j.timeout}` : span(j.secs)));
+      .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
   // CPU, GPU and memory use, in the order of their bars below.
@@ -536,15 +546,16 @@ export default class Fleet extends View {
 
   agentRow(t, a) {
     const tag = [a.task, a.role].filter(Boolean).join(" · ");
-    const tip = [a.address, a.folder, a.app, tag, a.msg].filter(Boolean).join(" · ");
+    const waits = this.waits.agents.get(a.address) ?? [];
+    const tip = [[a.address, a.folder, a.app, tag, a.msg].filter(Boolean).join(" · "), ...waits.map((w) => w.command)].join("\n");
     return h_flex().id(`a-${a.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(() => this.go(a))
       .child(this.mark(t, a.status))
       .child(div().flex_none().max_w(150).truncate().child(a.label))
       .when(Boolean(tag), (el) => el.child(div().flex_none().max_w(90).truncate().px(4).rounded(3).bg(t.raised)
         .text_size(10.5).text_color(t.muted).child(tag)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(a.msg ?? ""))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(age(a.since)));
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(waits.length ? `◷ ${waitLabel(waits[0])}${waits.length > 1 ? ` +${waits.length - 1}` : ""}` : a.msg ?? ""))
+      .child(waits.length ? this.progress(t, waits[0]) : div().flex_none().text_size(11).text_color(t.dim).child(age(a.since)));
   }
 
   programRow(t, p) {

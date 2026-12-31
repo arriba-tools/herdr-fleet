@@ -8,7 +8,8 @@ wait-arriba print --json || exit
 printf '\nLOAD %s\n' "$(cat /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null)"
 command -v awk >/dev/null 2>&1 || exit 0
 ps -Ao pcpu=,comm= 2>/dev/null | awk '{c=$1; $1=""; sub(/^ +/,""); n=split($0,p,"/"); k=p[n]; if (k ~ /^(ps|awk|sort|head|sh|cut|wait-arriba)$/) next; s[k]+=c; m[k]++} END {for (k in s) if (s[k]>=5) printf "TOP %.0f %d %s\n", s[k], m[k], k}' | sort -k2 -rn | head -3
-ps -Ao etime=,args= 2>/dev/null | awk '$2 ~ /(^|\/)wait-arriba$/ && $3 != "print" {print "WAIT " $0}'
+ps -Ao pid=,ppid=,etime=,args= 2>/dev/null | awk '{ up[$1] = $2 } $4 ~ /(^|\/)wait-arriba$/ && $5 != "print" { id[++n] = $1; $1 = $2 = ""; line[n] = $0 }
+  END { for (i = 1; i <= n; i++) { s = "-"; p = up[id[i]]; for (k = 0; k < 9 && p > 1; k++) { s = s "," p; p = up[p] } print "WAIT " s line[i] } }'
 if [ -r /proc/uptime ] && command -v systemctl >/dev/null 2>&1; then
   units=$(systemctl --user list-units --type=service --state=running --no-legend --plain 2>/dev/null | awk '{print $1}')
   [ -n "$units" ] && systemctl --user show -p Id -p Transient -p ActiveEnterTimestampMonotonic -p Description $units 2>/dev/null |

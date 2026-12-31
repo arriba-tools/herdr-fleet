@@ -32,6 +32,7 @@ export function row(t, k = kind(t)) {
     parent: t.parent ?? null,
     task: t.labels?.task ?? null,
     role: t.labels?.role ?? null,
+    pids: [t.pid, t.foreground?.pid].filter(Boolean),
   };
 }
 
@@ -95,17 +96,31 @@ function waitTarget(args) {
   return spare ?? unsure;
 }
 
-// One `ps -o etime=,args=` line of a running wait-arriba.
+// One line about a running wait-arriba: the processes it runs under, nearest first, then its
+// `ps -o etime=,args=`.
 export function parseWait(line) {
-  const [elapsed, , check, ...args] = String(line).trim().split(/\s+/);
+  const [under, elapsed, , check, ...args] = String(line).trim().split(/\s+/);
   if (!check) return null;
   const flag = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] ?? null : null; };
   const target = waitTarget(args);
-  return { secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: target && (check === "log" || check === "file") ? basename(target) : target, command: ["wait-arriba", check, ...args].join(" ") };
+  return { parents: under.split(",").map(Number).filter(Boolean), secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: target && (check === "log" || check === "file") ? basename(target) : target, command: ["wait-arriba", check, ...args].join(" ") };
 }
 
 const WAITS_FOR = { log: "", file: "", http: "", pid: "process", proc: "process", unit: "", docker: "container", mem: "memory", cpu: "CPU", gpu: "GPU", disk: "disk space", battery: "the battery", idle: "an idle machine", cores: "idle cores" };
-export const waitLabel = ({ check, target }) => ["waiting for", WAITS_FOR[check] ?? check, target].filter(Boolean).join(" ");
+export const waitLabel = ({ check, target }) => [WAITS_FOR[check] ?? check, target].filter(Boolean).join(" ");
+
+const UNITS = { ms: 0.001, s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
+// Seconds in one of wait-arriba's durations, such as 90, 9m30s or 1.5h.
+export function duration(text) {
+  if (!/^(\d+(\.\d+)?(ms|[smhdw])?)+$/.test(text ?? "")) return null;
+  return [...text.matchAll(/(\d+(?:\.\d+)?)(ms|[smhdw])?/g)].reduce((sum, [, n, unit]) => sum + Number(n) * UNITS[unit ?? "s"], 0);
+}
+
+// How far a wait is toward its limit, from 0 to 1, and as text. No share without a limit.
+export function waitProgress({ secs, timeout }) {
+  const limit = duration(timeout);
+  return limit ? { share: Math.min(1, (secs ?? 0) / limit), text: `${span(secs)} of ${span(limit)}` } : { share: null, text: span(secs) };
+}
 
 // The probe in cpu.js prints wait-arriba's JSON, then LOAD, TOP, WAIT and UNIT lines.
 export function parseProbe(stdout) {
@@ -134,13 +149,26 @@ export function span(secs) {
   return `${Math.floor(secs / 86400)}d`;
 }
 
-// Waits watching a machine, wherever they run, and the systemd-run units on it, longest first.
-export function jobs(name, samples) {
-  const out = [];
-  for (const [from, s] of samples) for (const w of s?.waits ?? []) if ((w.on ?? from) === name) out.push({ kind: "wait", ...w, from });
-  for (const u of samples.get(name)?.units ?? []) out.push({ kind: "unit", ...u });
-  return out.sort((a, b) => (b.secs ?? 0) - (a.secs ?? 0));
+// Gives each wait to the working agent that started it, by the agent's address in `agents`, the one
+// that gives up first at the front. The others go in `rest`, to the machine they watch.
+export function placeWaits(machines, samples) {
+  const agents = new Map(), rest = new Map();
+  const names = new Set(machines.map((m) => m.name));
+  for (const [from, s] of samples) {
+    const here = machines.find((m) => m.name === from)?.agents ?? [];
+    for (const w of s?.waits ?? []) {
+      const agent = w.parents.map((pid) => here.find((a) => a.pids.includes(pid))).find(Boolean);
+      const [to, key] = agent?.status === "working" ? [agents, agent.address] : [rest, names.has(w.on) ? w.on : from];
+      to.set(key, [...(to.get(key) ?? []), { kind: "wait", ...w, from }]);
+    }
+  }
+  const left = (w) => (duration(w.timeout) ?? Infinity) - (w.secs ?? 0);
+  for (const list of agents.values()) list.sort((a, b) => left(a) - left(b));
+  return { agents, rest };
 }
+
+// The systemd-run units on a machine and the waits left to it, longest first.
+export const jobs = (units, waits) => [...(units ?? []).map((u) => ({ kind: "unit", ...u })), ...(waits ?? [])].sort((a, b) => (b.secs ?? 0) - (a.secs ?? 0));
 
 // CPUs in use across connected machines with a reading, and the machine with the most idle ones.
 export function capacity(cards, samples) {
