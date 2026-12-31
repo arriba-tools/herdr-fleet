@@ -108,6 +108,16 @@ Click an agent and its list stays shut until the pointer comes back. An agent th
 
 Previews and copies go to a temporary folder. `~/.config/herdr-app/fleet-previews` links to it, because Herdr shows only pictures under its own folder.
 
+### Usage
+
+Below the agents, each Claude account's 7-day and 5-hour limits, with time to reset and a bar that turns amber at 70% and red at 90%. Then tokens today and over 7 days across every machine, with a bar per day. Limits come from `~/.claude/statusline.sh`, which saves each session's to `/tmp/statusline-limits-<account>`, named by `CLAUDE_ALIAS`. An idle session keeps saving its last request's limits, so each account shows the highest reading of its latest window from any machine.
+
+A prepaid [OpenRouter](https://openrouter.ai) account shows the money left, what this month took and how much of its credit is used up. Name each in `~/.config/herdr-app/fleet-credits.json` with a shell command that prints its key, then run `sidebar.sh` again to make room for it:
+
+```json
+{ "openrouter": "security find-generic-password -s openrouter -w" }
+```
+
 ## Notifications bar
 
 `github.sh` adds a bar under the terminals of `main-fleet` with a button for agents, one for your unread GitHub notifications, one for recent Jira changes and one for unread Mattermost messages. Each shows how many are in each group, then the newest that matters most. Rest the pointer on one for its list, which closes when the pointer leaves.
@@ -152,6 +162,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `gh api` to approve or merge a pull request | when you click its button twice |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |
+| requests to OpenRouter for the balance of each account in `fleet-credits.json` | every 10 min |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
