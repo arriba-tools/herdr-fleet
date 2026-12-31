@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, order, jobs, parseWait, waitLabel, capacity, alerts, lowBattery, noteBattery, brief, parseUsage, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -104,7 +104,8 @@ test("parseProbe reads load, top programs, waits and units after the JSON", () =
   assert.deepEqual(out.json, { cpu: {} });
   assert.equal(out.load, 4.04);
   assert.deepEqual(out.top, [{ cpu: 424, count: 9, name: "python" }, { cpu: 66, count: 12, name: "Google Chrome Helper" }]);
-  assert.deepEqual(out.waits, [
+  assert.equal(out.waits[0].command, "wait-arriba log --on desktop-pc --pattern rc [0-9]+ --timeout 23h D:/out/kf19.log");
+  assert.deepEqual(out.waits.map(({ command, ...w }) => w), [
     { secs: 6008, check: "log", on: "desktop-pc", timeout: "23h", target: "kf19.log" },
     { secs: 93600, check: "file", on: null, timeout: "24h", target: "run_309.rc" },
     { secs: 20, check: "unit", on: null, timeout: null, target: "i1302b-selftest" },
@@ -112,6 +113,18 @@ test("parseProbe reads load, top programs, waits and units after the JSON", () =
   assert.deepEqual(out.units, [{ secs: 19948, id: "i1302-s6", command: "/usr/bin/bash /home/n/stage6.sh" }]);
   assert.deepEqual(parseProbe('{"a":1}\nLOAD \n'), { json: { a: 1 }, load: null, top: [], waits: [], units: [] });
   assert.deepEqual(parseProbe('{"a":1}\n').load, null);
+});
+
+test("parseWait finds what is waited for wherever the options are", () => {
+  const target = (args) => parseWait(`00:10 wait-arriba ${args}`).target;
+  assert.deepEqual([
+    "log --pattern 'D': '3.8'|Traceback|chain exit a/run6.log --existing --timeout 20m", "log --pattern to 1e-19 run7.out --timeout 9m30s --existing",
+    "log --pattern zeros less poles --existing --timeout 120m logs/half.log", "log --existing --pattern row W .*x|Traceback s3/shift.log --timeout 110",
+    "log /out/L5.log -p iteration 1 --timeout 595", "log -p done --timeout=5m run.log -- kill 42", "log --existing -p done run.log",
+  ].map(target), ["run6.log", "run7.out", "half.log", "shift.log", "L5.log", "run.log", "run.log"]);
+  assert.deepEqual([target("proc --full case --timeout 360m"), target("mem --on pc --available-below 3GiB --timeout 6h"), target("idle --for 1m")], ["case", null, null]);
+  assert.deepEqual(["log -p x a/run.log", "proc --full case", "mem --used-below 50%", "idle", "unit b.service"].map((args) => waitLabel(parseWait(`00:10 wait-arriba ${args}`))),
+    ["waiting for run.log", "waiting for process case", "waiting for memory", "waiting for an idle machine", "waiting for b.service"]);
 });
 
 test("jobs puts each wait on the machine it watches, with that machine's units", () => {

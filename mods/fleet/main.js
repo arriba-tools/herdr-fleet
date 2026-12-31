@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, waitLabel, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
@@ -482,10 +482,10 @@ export default class Fleet extends View {
   jobRow(t, j, id) {
     const wait = j.kind === "wait";
     const from = wait && j.from !== (j.on ?? j.from) ? ` from ${j.from ?? this.here}` : "";
-    const tip = wait ? `wait-arriba ${j.check} ${j.target ?? ""}${from}` : `${j.id}.service: ${j.command}`;
+    const tip = wait ? `${j.command}${from}` : `${j.id}.service: ${j.command}`;
     return h_flex().id(`j-${id}`).gap(6).px(4).h(20).items_center().rounded(4).tooltip(tip)
       .child(div().w(12).flex_none().text_center().text_color(t.muted).child(wait ? "◷" : "▸"))
-      .child(div().flex_none().max_w(170).truncate().text_color(t.muted).child(wait ? [j.check, j.target].filter(Boolean).join(" ") : j.id))
+      .child(div().flex_none().max_w(wait ? 220 : 170).truncate().text_color(t.muted).child(wait ? waitLabel(j) : j.id))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(wait ? from.trim() : brief(j.command)))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(wait && j.timeout ? `${span(j.secs)} of ${j.timeout}` : span(j.secs)));
   }

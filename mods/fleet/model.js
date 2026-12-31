@@ -77,16 +77,35 @@ export function etime(text) {
   return m ? (Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 3600 + Number(m[3]) * 60 + Number(m[4]) : null;
 }
 
-// One `ps -o etime=,args=` line of a running wait-arriba. The target is the first argument, or for
-// log and file waits whose first argument is a flag, the last one.
+const SWITCHES = new Set(["--existing", "--full", "--system", "--json", "--any", "--gone", "--started", "--healthy", "--changed", "--pcore"]);
+const PATTERNS = new Set(["-p", "--pattern", "--match", "--name", "--while-proc"]);
+
+// What a wait is for: its argument that belongs to no option. ps drops the quotes, so words after a
+// pattern may be the rest of it, and only the last of them can be the argument.
+function waitTarget(args) {
+  if (args[0] && !args[0].startsWith("-")) return args[0];
+  const end = args.indexOf("--");
+  let flag = null, spare = null, unsure = null;
+  for (const arg of end < 0 ? args : args.slice(0, end)) {
+    if (arg.startsWith("-")) flag = { name: arg, value: SWITCHES.has(arg) || arg.includes("=") };
+    else if (flag && !flag.value) flag.value = true;
+    else if (PATTERNS.has(flag?.name)) unsure = arg;
+    else spare ??= arg;
+  }
+  return spare ?? unsure;
+}
+
+// One `ps -o etime=,args=` line of a running wait-arriba.
 export function parseWait(line) {
   const [elapsed, , check, ...args] = String(line).trim().split(/\s+/);
   if (!check) return null;
   const flag = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] ?? null : null; };
-  const first = args[0] && !args[0].startsWith("-") ? args[0] : null;
-  const path = first ?? (check === "log" || check === "file" ? args.at(-1) : null);
-  return { secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: path && (check === "log" || check === "file") ? basename(path) : path };
+  const target = waitTarget(args);
+  return { secs: etime(elapsed), check, on: flag("--on"), timeout: flag("--timeout"), target: target && (check === "log" || check === "file") ? basename(target) : target, command: ["wait-arriba", check, ...args].join(" ") };
 }
+
+const WAITS_FOR = { log: "", file: "", http: "", pid: "process", proc: "process", unit: "", docker: "container", mem: "memory", cpu: "CPU", gpu: "GPU", disk: "disk space", battery: "the battery", idle: "an idle machine", cores: "idle cores" };
+export const waitLabel = ({ check, target }) => ["waiting for", WAITS_FOR[check] ?? check, target].filter(Boolean).join(" ");
 
 // The probe in cpu.js prints wait-arriba's JSON, then LOAD, TOP, WAIT and UNIT lines.
 export function parseProbe(stdout) {
