@@ -486,8 +486,8 @@ export default class Fleet extends View {
   progress(t, w) {
     const { share, text } = waitProgress(w);
     return h_flex().flex_none().gap(6).items_center()
-      .when(share != null, (el) => el.child(div().w(44).h(4).rounded(2).overflow_hidden().bg(t.selected).child(div().h_full().w(Math.max(2, Math.round(share * 44))).rounded(2).bg(t.accent))))
-      .child(h_flex().when(share != null, (el) => el.w(66)).justify_end().text_size(11).text_color(t.dim).child(text));
+      .when(share != null, (el) => el.child(div().w(36).h(4).rounded(2).overflow_hidden().bg(t.selected).child(div().h_full().w(Math.max(2, Math.round(share * 36))).rounded(2).bg(t.accent))))
+      .child(h_flex().when(share != null, (el) => el.w(62)).justify_end().text_size(11).text_color(t.dim).child(text));
   }
 
   jobRow(t, j, id) {
@@ -551,7 +551,7 @@ export default class Fleet extends View {
     return h_flex().id(`a-${a.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
       .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(() => this.go(a))
       .child(this.mark(t, a.status))
-      .child(div().flex_none().max_w(150).truncate().child(a.label))
+      .child(div().flex_none().max_w(waits.length ? 116 : 150).truncate().child(a.label))
       .when(Boolean(tag), (el) => el.child(div().flex_none().max_w(90).truncate().px(4).rounded(3).bg(t.raised)
         .text_size(10.5).text_color(t.muted).child(tag)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(waits.length ? `◷ ${waitLabel(waits[0])}${waits.length > 1 ? ` +${waits.length - 1}` : ""}` : a.msg ?? ""))
