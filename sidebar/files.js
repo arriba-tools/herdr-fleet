@@ -1,6 +1,7 @@
 import { appHome, closeOverlay, openOverlay, readTextFile, settings, terminals } from "herdr";
 import { makePreviews, python } from "./actions.js";
 import { MOD } from "./status.js";
+import { readThreads } from "./threads.js";
 import { machineOf, parseWrote } from "./view.js";
 
 export const WIDTH = 500;
@@ -53,7 +54,9 @@ function open(agent) {
   OPEN.address = agent.address;
   OPEN.overlay = openOverlay({ mod: MOD, kind: "window", frame: "none", width: WIDTH, height: 1, at: { x: OPEN.row.x + OPEN.row.width + 10 * zoom, y: 0 },
     props: { menu: "files", agent, top: OPEN.row.y / zoom } });
-  makePreviews(machineOf(agent.address), listsOf(agent.address).output.items);
+  const { output, links } = listsOf(agent.address);
+  makePreviews(machineOf(agent.address), output.items);
+  readThreads(links.items);
 }
 
 function left(cx) {

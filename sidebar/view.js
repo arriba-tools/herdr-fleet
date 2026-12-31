@@ -51,84 +51,6 @@ export function arrangeAgents(items, view, at) {
     .map(({ item }) => item);
 }
 
-// A folder's GitHub repos, the one its pull requests go to first, and the names its branch has there.
-export function parseRepo(branch, config) {
-  const rank = { upstream: 0, origin: 1 };
-  const remotes = [...String(config ?? "").matchAll(/^remote\.(\S+)\.url .*[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/gm)]
-    .sort((x, y) => (rank[x[1]] ?? 2) - (rank[y[1]] ?? 2));
-  const name = String(branch ?? "").trim();
-  const tracked = [...String(config ?? "").matchAll(/^branch\.(.+)\.merge refs\/heads\/(\S+)$/gm)].find((m) => m[1] === name)?.[2];
-  return { repos: [...new Set(remotes.map((m) => m[2].toLowerCase()))], heads: [...new Set([name, tracked])].filter(Boolean) };
-}
-
-const FIELDS = "number title url state isDraft reviewDecision headRefName headRepository { nameWithOwner } repository { nameWithOwner } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
-
-// Your open pull requests, plus the ones agents name: [{repo, number}].
-export function pullQuery(named) {
-  const extra = named.map(({ repo, number }, i) => {
-    const [owner, name] = repo.split("/");
-    return `p${i}: repository(owner: "${owner}", name: "${name}") { pullRequest(number: ${number}) { ${FIELDS} } }`;
-  });
-  return `query { viewer { pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ${FIELDS} } } } ${extra.join(" ")} }`;
-}
-
-export function parsePulls(stdout) {
-  let data;
-  try { data = JSON.parse(String(stdout ?? "")).data; } catch { return null; }
-  const mine = data?.viewer?.pullRequests?.nodes;
-  if (!Array.isArray(mine)) return null;
-  const named = Object.entries(data).filter(([key]) => /^p\d+$/.test(key)).map(([, r]) => r?.pullRequest);
-  const byUrl = new Map([...mine, ...named].filter((p) => p?.state === "OPEN").map((p) => [p.url, p]));
-  return [...byUrl.values()].map((p) => {
-    const checks = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
-    return {
-      repo: p.repository.nameWithOwner.toLowerCase(), number: p.number, title: p.title, url: p.url, draft: p.isDraft,
-      from: p.headRepository?.nameWithOwner.toLowerCase() ?? null, head: p.headRefName,
-      state: checks === "FAILURE" || checks === "ERROR" ? "failing" : p.reviewDecision === "CHANGES_REQUESTED" ? "changes"
-        : checks === "PENDING" || checks === "EXPECTED" ? "running" : checks === "SUCCESS" ? "passed" : "none",
-    };
-  });
-}
-
-export const PULL_STATES = {
-  failing: { rank: 4, color: "blocked", text: "CI failing" },
-  changes: { rank: 3, color: "blocked", text: "changes requested" },
-  running: { rank: 2, color: "working", text: "CI running" },
-  passed: { rank: 1, color: "ansi2", text: "CI passed" },
-  none: { rank: 0, color: "dim", text: "no CI" },
-};
-export const worstPull = (pulls) => pulls.reduce((top, p) => (PULL_STATES[p.state].rank > PULL_STATES[top].rank ? p.state : top), "none");
-
-const NAMED = /(?:([\w.-]+\/[\w.-]+)\s*)?(?:\bPR\s*#?(\d+)|\bPRs\s*(#?\d+(?:(?:\s*,\s*|\s+and\s+|\s*&\s*)+#?\d+)*)|\/pull\/(\d+)|#(\d+))/gi;
-
-// Pull request numbers in an agent's title or task. `sure` ones say PR; a bare #12 may be an issue.
-export function numbersIn(text) {
-  return [...String(text ?? "").matchAll(NAMED)].flatMap(([, repo, one, many, link, bare]) =>
-    (one ?? many ?? link ?? bare).match(/\d+/g).filter((n) => n.length < 8).map((n) => ({ repo: repo?.toLowerCase() ?? null, number: Number(n), sure: !bare })));
-}
-
-const says = (text, repo) => text.toLowerCase().split(/[^\w.-]+/).includes(repo.split("/")[1]);
-
-// The pull requests one agent and its helpers are on. work: [{ texts, repos, heads }].
-export function pullsOf(work, pulls) {
-  return pulls.filter((p) => work.some(({ texts, repos, heads }) =>
-    (heads.includes(p.head) && repos.includes(p.from)) || texts.some((text) => numbersIn(text).some((n) =>
-      n.number === p.number && (n.repo ? n.repo === p.repo : repos.includes(p.repo) || says(text, p.repo))))));
-}
-
-// Pull requests named by agents that aren't in the list, to ask GitHub for.
-export function missingPulls(work, pulls) {
-  const known = new Set(pulls.map((p) => `${p.repo}#${p.number}`));
-  const out = new Map();
-  for (const { texts, repos } of work) {
-    for (const { repo, number, sure } of texts.flatMap(numbersIn)) {
-      const at = repo ?? repos[0];
-      if (sure && at && !known.has(`${at}#${number}`)) out.set(`${at}#${number}`, { repo: at, number });
-    }
-  }
-  return [...out.values()].slice(0, 20);
-}
-
 export const ago = (ms) => (ms < 60000 ? "now" : ms < 3600000 ? `${Math.floor(ms / 60000)}m` : ms < 86400000 ? `${Math.floor(ms / 3600000)}h` : `${Math.floor(ms / 86400000)}d`);
 
 const SHOWN = { output: 6, links: 5, folders: 5 };
@@ -172,11 +94,44 @@ export function linkOf({ url, at, label = "" }) {
 
 const LOCAL = /^https?:\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/;
 
+// A pull request or issue, whichever of its tabs a link goes to.
+const THREAD = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)/;
+export const isThread = (page) => THREAD.test(page);
+
+// One GraphQL query for the titles and states of these pull requests and issues.
+export const threadsQuery = (pages) => `query { ${pages.map((page, i) => {
+  const [, owner, name, number] = page.match(THREAD);
+  return `n${i}: repository(owner: "${owner}", name: "${name}") { issueOrPullRequest(number: ${number}) { ... on Issue { title issueState: state } ... on PullRequest { title state isDraft reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } }`;
+}).join(" ")} }`;
+
+// `color` is one of the theme's.
+export const THREAD_STATES = {
+  failing: { color: "blocked", text: "CI failing" }, changes: { color: "blocked", text: "changes requested" }, running: { color: "working", text: "CI running" },
+  passed: { color: "ansi2", text: "CI passed" }, open: { color: "ansi2", text: "open" }, merged: { color: "ansi5", text: "merged" }, closed: { color: "dim", text: "closed" },
+};
+
+function threadState(p) {
+  const state = p.issueState ?? p.state;
+  if (state !== "OPEN") return state === "MERGED" ? "merged" : "closed";
+  const checks = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
+  if (checks === "FAILURE" || checks === "ERROR") return "failing";
+  if (p.reviewDecision === "CHANGES_REQUESTED") return "changes";
+  return checks === "PENDING" || checks === "EXPECTED" ? "running" : checks === "SUCCESS" ? "passed" : "open";
+}
+
+// Its answer as each page's { title, state, draft }, or {} where GitHub has none; null without an answer.
+export function parseThreads(stdout, pages) {
+  try {
+    const { data } = JSON.parse(stdout);
+    return data ? pages.map((_, i) => data[`n${i}`]?.issueOrPullRequest).map((p) => (p ? { title: p.title, state: threadState(p), draft: Boolean(p.isDraft) } : {})) : null;
+  } catch { return null; }
+}
+
 // One of each page, the newest link to it. A machine's own pages can't be opened from another one.
 function linksOf(list, remote) {
   const pages = new Map();
   for (const link of list) {
-    const page = link.url.replace(/#.*$/, "").replace(/\/$/, "");
+    const page = link.url.match(THREAD)?.[0] ?? link.url.replace(/#.*$/, "").replace(/\/$/, "");
     if (!pages.has(page) && !(remote && LOCAL.test(link.url))) pages.set(page, { ...linkOf(link), page });
   }
   return [...pages.values()];

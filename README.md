@@ -83,14 +83,13 @@ A profile that can't be read says why, with the `aws login` command when it is s
 - **Collapse all** folds every agent's helpers. Those that need you become a badge such as `! 6` in the agent's row, which lists them on a click.
 - **Right-click** an agent for its space's menu: Rename, worktrees, Color and Close.
 - **Machine:** an agent or helper running on another machine shows a server icon; hover it for the machine's name.
-- **Pull requests:** an agent with open ones shows an icon, with a count from two up. It is red when CI fails or changes are requested on any, yellow while CI runs, green when CI passed and gray without CI. Click it to open the pull request, or a list of them.
 
 ### What an agent wrote
 
 Rest the pointer on an agent or helper for 1.5 seconds to list what it made in the last 7 days, newest first:
 
 - **Output:** images, PDFs, web pages, video and audio, with previews.
-- **Links:** the pages it named in its messages, such as pull requests, releases and gists.
+- **Links:** the pages it named in its messages, such as pull requests, releases and gists. A pull request or issue shows its title, and its icon is green when open or CI passed, red when CI fails or changes are requested, yellow while CI runs, purple when merged and gray when closed.
 - **Folders:** the ones it wrote to. Point at one for its full path.
 
 **Open folder** opens the agent's own folder.
@@ -108,18 +107,6 @@ Click an agent and its list stays shut until the pointer comes back. An agent th
 `sidebar/wrote.py` reads Claude Code's transcripts, so other agents have no list. A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands ran and the command names it or it is in the agent's folder or scratchpad. A command that changed more than 20 files there, such as a build or a checkout, counts only for the files it names.
 
 Previews and copies go to a temporary folder. `~/.config/herdr-app/fleet-previews` links to it, because Herdr shows only pictures under its own folder.
-
-### Pull requests
-
-An agent's pull requests are the ones on its branch, plus those its title or background tasks name, such as `PR 12`, `org/repo#12` or `#12`. Its helpers' pull requests count too. One worked on from another worktree is missed unless a title or task names it.
-
-### The patch
-
-A mod can import only its own files, so the script clones Herdr's sidebar to `sheet-side-fleet` and patches the copy with `sidebar/patch.py`. Run it again after a Herdr update. If the patch no longer fits, it keeps the old copy and says so. Herdr's sidebar is under the Apache License 2.0; this repo holds only the patch.
-
-### Usage
-
-Below the agents, each Claude account's 7-day and 5-hour limits, with time to reset and a bar that turns amber at 70% and red at 90%. Then tokens today and over 7 days across every machine, with a bar per day. Limits come from `~/.claude/statusline.sh`, which saves each session's to `/tmp/statusline-limits-<account>`, named by `CLAUDE_ALIAS`. An idle session keeps saving its last request's limits, so each account shows the highest reading of its latest window from any machine.
 
 ## Notifications bar
 
@@ -164,8 +151,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
 | a Python script counting tokens on each machine | every 5 min |
-| `gh api graphql` for pull requests, in the sidebar | every 2 min, and when an agent names a new one |
-| `git branch` and `git config` in each agent's folder, in the sidebar | every 5 min |
+| `gh api graphql` for the pull requests and issues an agent links to | when its list opens, at most once a minute each |
 | `sidebar/wrote.py` on an agent's machine | when the pointer rests on the agent, at most every 20 s |
 | `sips` or `qlmanage` for each output shown | when its agent's list first shows it |
 

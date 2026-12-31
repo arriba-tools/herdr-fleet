@@ -4,9 +4,9 @@ import { terminals } from "herdr";
 import { PREVIEWS, openFolder, openLink, preview, reveal, showOutput, toClipboard } from "./actions.js";
 import { WIDTH, close, closeStray, listsOf, onList } from "./files.js";
 import { later } from "./later.js";
-import { pullTitle } from "./pulls.js";
 import { MOD } from "./status.js";
-import { ago, fit, machineOf } from "./view.js";
+import { threadAt } from "./threads.js";
+import { THREAD_STATES, ago, fit, isThread, machineOf } from "./view.js";
 
 const PAD = 10, GAP = 8, ROW_H = 27;
 const TILE_W = Math.floor((WIDTH - 2 - 2 * PAD - 2 * GAP) / 3), PICTURE_H = 92;
@@ -91,8 +91,10 @@ export class FilesMenu {
   }
 
   link(t, item, i) {
-    const tint = { "pull-request": t.ansi2, jira: JIRA_BLUE }[item.icon] ?? t.accent;
-    return this.row(t, `link-${i}`, { ...item, icon: own(item.icon), tint, where: pullTitle(item.page) ?? item.where }, item.url, () => this.leave(() => openLink(item.url)), item);
+    const { title, state, draft } = threadAt(item.page) ?? {};
+    const about = state && `${draft ? "draft, " : ""}${THREAD_STATES[state].text}`;
+    const tint = item.icon === "jira" ? JIRA_BLUE : state ? t[THREAD_STATES[state].color] : isThread(item.page) ? t.muted : t.accent;
+    return this.row(t, `link-${i}`, { ...item, icon: own(item.icon), tint, where: title ?? item.where }, [about, item.url].filter(Boolean).join("\n"), () => this.leave(() => openLink(item.url)), item);
   }
 
   folder(t, item, i) {

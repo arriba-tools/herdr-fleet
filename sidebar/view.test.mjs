@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { viewOf, arrangeAgents, markRecent, machineOf, parseRepo, parsePulls, pullQuery, worstPull, numbersIn, pullsOf, missingPulls, ago, shortPath, parseWrote, linkOf, fit } from "./view.js";
+import { viewOf, arrangeAgents, markRecent, machineOf, ago, shortPath, parseWrote, linkOf, threadsQuery, parseThreads, fit } from "./view.js";
 
 test("viewOf fills defaults and drops unknown values", () => {
   assert.deepEqual(viewOf(null), {
@@ -65,61 +65,6 @@ test("machineOf names another machine, and nothing for this one", () => {
   assert.equal(machineOf("t5"), null);
 });
 
-test("parseRepo puts upstream first and adds the branch's name on GitHub", () => {
-  const config = [
-    "remote.origin.url git@github.com:Me/tool.git", "remote.fork.url https://github.com/you/tool",
-    "remote.upstream.url git@github.com-work:org/tool.git", "branch.fix.merge refs/heads/fix/crash", "branch.main.merge refs/heads/main",
-  ].join("\n");
-  assert.deepEqual(parseRepo("fix\n", config), { repos: ["org/tool", "me/tool", "you/tool"], heads: ["fix", "fix/crash"] });
-  assert.deepEqual(parseRepo("", ""), { repos: [], heads: [] });
-});
-
-const node = (number, extra = {}) => ({
-  number, title: `t${number}`, url: `https://github.com/org/tool/pull/${number}`, state: "OPEN", isDraft: false, reviewDecision: null,
-  headRefName: `b${number}`, headRepository: { nameWithOwner: "Me/tool" }, repository: { nameWithOwner: "Org/tool" }, commits: { nodes: [] }, ...extra,
-});
-const checks = (state) => ({ commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } });
-
-test("parsePulls reads states, adds named pull requests and drops closed ones", () => {
-  const out = parsePulls(JSON.stringify({ data: {
-    viewer: { pullRequests: { nodes: [node(1, checks("SUCCESS")), node(2, { ...checks("SUCCESS"), reviewDecision: "CHANGES_REQUESTED" }), node(3, checks("PENDING")), node(4)] } },
-    p0: { pullRequest: node(5, checks("FAILURE")) }, p1: { pullRequest: node(6, { state: "MERGED" }) }, p2: null, p3: { pullRequest: node(1, checks("SUCCESS")) },
-  } }));
-  assert.deepEqual(out.map((p) => [p.number, p.state]), [[1, "passed"], [2, "changes"], [3, "running"], [4, "none"], [5, "failing"]]);
-  assert.equal(worstPull(out), "failing");
-  assert.equal(worstPull([out[0], out[3]]), "passed");
-  assert.equal(parsePulls("gh: not logged in"), null);
-  assert.match(pullQuery([{ repo: "org/tool", number: 5 }]), /p0: repository\(owner: "org", name: "tool"\) \{ pullRequest\(number: 5\)/);
-});
-
-test("numbersIn reads pull request numbers and marks bare ones unsure", () => {
-  const read = (s) => numbersIn(s).map((n) => `${n.repo ?? ""}#${n.number}${n.sure ? "" : "?"}`);
-  assert.deepEqual(read("zlib-ng PR 2552 benchmarks"), ["#2552"]);
-  assert.deepEqual(read("Wait for CI on #2636"), ["#2636?"]);
-  assert.deepEqual(read("snxd/deploy PR 66"), ["snxd/deploy#66"]);
-  assert.deepEqual(read("Rebase PRs 12, #15 and 18"), ["#12", "#15", "#18"]);
-  assert.deepEqual(read("see https://github.com/org/tool/pull/7"), ["org/tool#7"]);
-  assert.deepEqual(read("Wait for the 7.2 PR, 3 solutions, PR 123456789"), []);
-});
-
-test("pullsOf finds an agent's pull requests by branch, title, task and helper", () => {
-  const pulls = parsePulls(JSON.stringify({ data: { viewer: { pullRequests: { nodes: [node(1), node(2), node(3), node(4)] } } } }));
-  const at = (texts, repos = [], heads = []) => ({ texts, repos, heads });
-  const numbers = (...work) => pullsOf(work, pulls).map((p) => p.number);
-  assert.deepEqual(numbers(at([], ["org/tool", "me/tool"], ["b1"])), [1]);
-  assert.deepEqual(numbers(at([], ["else/tool"], ["b1"])), []);
-  assert.deepEqual(numbers(at(["PR 2 benchmarks", "Wait for CI on #3"], ["org/tool"]), at([], ["me/tool"], ["b4"])), [2, 3, 4]);
-  assert.deepEqual(numbers(at(["Tool PR 2"])), [2]);
-  assert.deepEqual(numbers(at(["PR 2"], ["else/other"])), []);
-  assert.deepEqual(numbers(at(["else/tool PR 2"], ["org/tool"])), []);
-});
-
-test("missingPulls asks for named pull requests outside the list, not bare numbers", () => {
-  const pulls = [{ repo: "org/tool", number: 1 }];
-  const work = [{ texts: ["PR 1", "PR 9", "#8", "else/x PR 4"], repos: ["org/tool", "me/tool"] }, { texts: ["PR 9"], repos: ["org/tool"] }, { texts: ["PR 7"], repos: [] }];
-  assert.deepEqual(missingPulls(work, pulls), [{ repo: "org/tool", number: 9 }, { repo: "else/x", number: 4 }]);
-});
-
 test("ago picks the largest whole unit", () => {
   assert.deepEqual([5000, 5 * 60000, 3 * 3600000 + 1, 50 * 3600000].map(ago), ["now", "5m", "3h", "2d"]);
 });
@@ -156,6 +101,22 @@ test("parseWrote groups files into output and folders", () => {
   assert.deepEqual([pages[0].url, pages[0].page], ["https://github.com/a/b/pull/7#issuecomment-1", "https://github.com/a/b/pull/7"]);
   assert.equal(linked(["http://127.0.0.1:80/"], true), null, "another machine's own pages can't be opened here");
   for (const text of ["", "oops", '{"home":"/h","scratch":[],"files":[]}']) assert.equal(parseWrote(text, "/h"), null);
+});
+
+test("links to the tabs of one pull request are one link, to the newest", () => {
+  const links = ["https://github.com/a/b/pull/7/files", "https://github.com/a/b/pull/7", "https://github.com/a/b/pull/7/commits/abc#x", "https://github.com/a/b/pull/71", "https://github.com/a/b/issues/8#issuecomment-1"].map((url, i) => ({ url, at: 9 - i, label: "" }));
+  const { items } = parseWrote(JSON.stringify({ home: "/h", scratch: [], files: [], links }), "/h").links;
+  assert.deepEqual(items.map((l) => [l.name, l.page, l.url]), [
+    ["b #7", "https://github.com/a/b/pull/7", links[0].url], ["b #71", links[3].url, links[3].url], ["b #8", "https://github.com/a/b/issues/8", links[4].url]]);
+  const pages = items.map((l) => l.page);
+  assert.match(threadsQuery(pages), /^query \{ n0: repository\(owner: "a", name: "b"\) \{ issueOrPullRequest\(number: 7\)/);
+  const pull = (extra) => ({ n0: { issueOrPullRequest: { title: "Fix it", state: "OPEN", isDraft: false, reviewDecision: null, commits: { nodes: [] }, ...extra } } });
+  const parsed = (data) => parseThreads(JSON.stringify({ data }), pages);
+  const checks = (state) => ({ commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } });
+  assert.deepEqual(parsed({ ...pull({ isDraft: true }), n1: null, n2: { issueOrPullRequest: { title: "Bug", issueState: "CLOSED" } } }), [{ title: "Fix it", state: "open", draft: true }, {}, { title: "Bug", state: "closed", draft: false }]);
+  assert.deepEqual([checks("FAILURE"), checks("PENDING"), checks("SUCCESS"), { ...checks("SUCCESS"), reviewDecision: "CHANGES_REQUESTED" }, { ...checks("FAILURE"), state: "MERGED" }, { state: "CLOSED" }].map((extra) => parsed(pull(extra))[0].state),
+    ["failing", "running", "passed", "changes", "merged", "closed"]);
+  assert.deepEqual([parseThreads("gh: no", pages), parseThreads(undefined, pages)], [null, null]);
 });
 
 test("linkOf names the pages agents give most", () => {

@@ -7,7 +7,6 @@ EDITS = {
         ('import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n',
          'import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";\n'
          'import { allTerminals, dimIdle, machineIcon, needsBadge, spaceMenu } from "./status.js";\n'
-         'import { pullIcon } from "./pulls.js";\n'
          'import { hush, place, rest, wrote } from "./files.js";\n'),
         ("    const all = terminals();\n",
          "    const all = allTerminals();\n"),
@@ -44,7 +43,6 @@ EDITS = {
          "div().id(`agent-icon-${a.address}`).flex_none().opacity(dimIdle(a.status, a.focused)).child(pic)\n"),
         ("      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))\n",
          "      .children(machineIcon(t, a.address))\n"
-         "      .children(pullIcon(t, a.address))\n"
          "      .children(needsBadge(t, a.address, members, folded))\n"),
         ("      .child(mark(t, status, byPriority));\n",
          "      .children(machineIcon(t, k.address).map(el => el.mx(7)))\n      .child(mark(t, status, byPriority));\n"),
@@ -66,16 +64,15 @@ EDITS = {
         ('import { SpaceList } from "./spaces.js";\n',
          'import { SpaceList } from "./spaces.js";\n'
          'import { agentsTitle, anyOpen, foldAll, foldIcon, newFrame, sortBar } from "./status.js";\n'
-         'import { PullMenu, followPulls } from "./pulls.js";\n'
          'import { doLater } from "./later.js";\n'
          'import { FilesMenu } from "./filesmenu.js";\n'),
         ("this.menu = new SidebarMenu(options, cx);",
-         'this.menu = options.menu === "pulls" ? new PullMenu(options) : options.menu === "files" ? new FilesMenu(options, cx) : new SidebarMenu(options, cx);'),
+         'this.menu = options.menu === "files" ? new FilesMenu(options, cx) : new SidebarMenu(options, cx);'),
         ("  render() {\n    const t = theme();\n",
          "  render() {\n    newFrame();\n    const t = theme();\n"),
         ("      this.spaces = new SpaceList(cx, persist);\n",
          "      this.spaces = new SpaceList(cx, persist);\n      this.spaces.agents = new AgentList(cx, persist);\n"
-         "      if (persist) { followPulls(cx); doLater(cx); }\n"),
+         "      if (persist) doLater(cx);\n"),
         ('this.heading(t, narrow ? "" : "Spaces")',
          'this.heading(t, narrow ? "" : agentsTitle(t))'),
         ('        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))\n',
