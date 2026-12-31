@@ -2,7 +2,7 @@ import { appHome, exec, setShared, shared, window } from "herdr";
 import { writeFile } from "fs/promises";
 import { channelNotice, needsName, unreadChannels } from "./model.js";
 
-const EVERY = 30000, STUCK_MS = 60000, TEAMS_EVERY = 3600000;
+const EVERY = 2 * 60000, STUCK_MS = 60000, TEAMS_EVERY = 3600000;
 const POSTS = 60; // read of each channel, newest first
 const CHANNELS = 30; // with unread messages to read at most
 

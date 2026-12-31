@@ -2,7 +2,7 @@ import { exec } from "herdr";
 import { later } from "./later.js";
 import { parseNotifications, parseThreads, threadsQuery } from "./model.js";
 
-export const GITHUB_EVERY = 60000;
+export const GITHUB_EVERY = 2 * 60000;
 // turn counts changes, for the bar and the list to follow.
 // acting holds what is being done to a pull request, by notification: {kind, step}, the step being "busy"
 // or "done". declined says why the last of these failed.

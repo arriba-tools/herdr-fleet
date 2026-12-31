@@ -147,11 +147,11 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `hc machine ls --json` | every 30 s |
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
 | `hc read` of an agent's terminal | when it finishes or needs you |
-| `gh api notifications` | every minute |
+| `gh api notifications` | every 2 min |
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes, and when the pointer rests on an open pull request |
 | `gh api` to approve or merge a pull request | when you click its button twice |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
-| requests to your Mattermost server for its channels, and the messages of those with something new | every 30 s once you sign in |
+| requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
