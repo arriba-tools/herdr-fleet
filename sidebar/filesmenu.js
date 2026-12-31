@@ -1,5 +1,5 @@
 import { div, image, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { Scrollbar, h_flex, v_flex } from "gpui-base";
 import { terminals } from "herdr";
 import { PREVIEWS, openFolder, openLink, preview, reveal, showOutput, toClipboard } from "./actions.js";
 import { WIDTH, close, closeStray, listsOf, onList } from "./files.js";
@@ -8,7 +8,7 @@ import { MOD } from "./status.js";
 import { threadAt } from "./threads.js";
 import { THREAD_STATES, ago, fit, isThread, machineOf } from "./view.js";
 
-const PAD = 10, GAP = 8, ROW_H = 27;
+const PAD = 10, GAP = 8, ROW_H = 27, LINKS = 5;
 const TILE_W = Math.floor((WIDTH - 2 - 2 * PAD - 2 * GAP) / 3), PICTURE_H = 92;
 const JIRA_BLUE = "#2684FF";
 const chrome = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -97,6 +97,15 @@ export class FilesMenu {
     return this.row(t, `link-${i}`, { ...item, icon: own(item.icon), tint, where: title ?? item.where }, [about, item.url].filter(Boolean).join("\n"), () => this.leave(() => openLink(item.url)), item);
   }
 
+  // The half row says that there are more.
+  links(t, items) {
+    const scrolls = items.length > LINKS;
+    return div().relative().w_full()
+      .child(v_flex().id("wrote-links").w_full().when(scrolls, (el) => el.max_h((LINKS + 0.5) * ROW_H).pr(12).overflow_y_scroll())
+        .children(items.map((item, i) => this.link(t, item, i))))
+      .when(scrolls, (el) => el.child(Scrollbar.vertical("wrote-links").mode("always").absolute().inset_0()));
+  }
+
   folder(t, item, i) {
     return h_flex().id(`folder-${i}`).h(24).max_w(220).px(8).gap(6).flex_none().items_center().rounded(6).bg(t.raised).border_1().border_color(t.border).cursor_pointer().hover((s) => s.bg(t.hover))
       .tooltip(item.path).on_click(() => this.leave(() => openFolder(this.machine, item.path, this.agent.space)))
@@ -118,7 +127,7 @@ export class FilesMenu {
     const parts = [
       ...(output.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Output", output).px(0))
         .child(h_flex().w_full().flex_wrap().items_start().gap(GAP).children(output.items.map((item, i) => this.tile(t, item, i))))] : []),
-      ...(links.items.length ? [section(v_flex()).child(this.heading(t, "Links", links)).children(links.items.map((item, i) => this.link(t, item, i)))] : []),
+      ...(links.items.length ? [section(v_flex()).child(this.heading(t, "Links", links)).child(this.links(t, links.items))] : []),
       ...(folders.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Folders", folders).px(0))
         .child(h_flex().w_full().flex_wrap().gap(6).children(folders.items.map((item, i) => this.folder(t, item, i))))] : []),
     ];

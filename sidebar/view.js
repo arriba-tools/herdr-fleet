@@ -53,7 +53,7 @@ export function arrangeAgents(items, view, at) {
 
 export const ago = (ms) => (ms < 60000 ? "now" : ms < 3600000 ? `${Math.floor(ms / 60000)}m` : ms < 86400000 ? `${Math.floor(ms / 3600000)}h` : `${Math.floor(ms / 86400000)}d`);
 
-const SHOWN = { output: 6, links: 5, folders: 5 };
+const SHOWN = { output: 6, links: 60, folders: 5 };
 const OUTPUT = /\.(png|jpe?g|gif|webp|svg|pdf|html?|mp4|mov|webm|mp3|wav|m4a)$/i;
 const PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const slashes = (path) => path.replace(/\\/g, "/");
