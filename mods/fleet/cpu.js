@@ -2,10 +2,15 @@ import { exec } from "herdr";
 import { addPoint, cpuSample, noteBattery, parseProbe } from "./model.js";
 
 // One call per machine and refresh. The PATH covers machines that keep wait-arriba where a non-login
-// shell doesn't look. Windows stops after LOAD: it has no load average, and hc's sh there has no awk.
+// shell doesn't look. Windows stops after TURBO: hc's sh there has no awk, and it takes /qh for a path.
 const PROBE = String.raw`PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 wait-arriba print --json || exit
 printf '\nLOAD %s\n' "$(cat /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null)"
+cpu=/sys/devices/system/cpu
+if [ -r $cpu/intel_pstate/no_turbo ]; then [ "$(cat $cpu/intel_pstate/no_turbo)" = 0 ] && echo "TURBO 1" || echo "TURBO 0"
+elif [ "$(cat $cpu/cpufreq/boost 2>/dev/null)" = 1 ]; then echo "TURBO 1"
+elif command -v powercfg >/dev/null 2>&1; then powercfg -qh SCHEME_CURRENT SUB_PROCESSOR PERFBOOSTMODE 2>/dev/null
+fi
 command -v awk >/dev/null 2>&1 || exit 0
 ps -Ao pcpu=,comm= 2>/dev/null | awk '{c=$1; $1=""; sub(/^ +/,""); n=split($0,p,"/"); k=p[n]; if (k ~ /^(ps|awk|sort|head|sh|cut|wait-arriba)$/) next; s[k]+=c; m[k]++} END {for (k in s) if (s[k]>=5) printf "TOP %.0f %d %s\n", s[k], m[k], k}' | sort -k2 -rn | head -3
 ps -Ao pid=,ppid=,etime=,args= 2>/dev/null | awk '{ up[$1] = $2 } $4 ~ /(^|\/)wait-arriba$/ && $5 != "print" { id[++n] = $1; $1 = $2 = ""; line[n] = $0 }
@@ -56,8 +61,8 @@ export async function sample(machine, fresh = 0) {
   started.set(machine, now);
   running.add(machine);
   try {
-    const { json, load, top, waits, units } = await print(machine);
-    const s = { ...cpuSample(json, Date.now(), load), top, waits, units };
+    const { json, load, top, waits, units, turbo } = await print(machine);
+    const s = { ...cpuSample(json, Date.now(), load), top, waits, units, turbo };
     LAST.set(machine, s);
     noteBattery(LOW, machine, s.battery, now);
     HISTORY.set(machine, addPoint(HISTORY.get(machine) ?? [], s.at, { cpu: s.busy, gpu: s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null, mem: s.mem }));

@@ -122,7 +122,8 @@ export function waitProgress({ secs, timeout }) {
   return limit ? { share: Math.min(1, (secs ?? 0) / limit), text: `${span(secs)} of ${span(limit)}` } : { share: null, text: span(secs) };
 }
 
-// The probe in cpu.js prints wait-arriba's JSON, then LOAD, TOP, WAIT and UNIT lines.
+// The probe in cpu.js prints wait-arriba's JSON, then LOAD, TURBO, TOP, WAIT and UNIT lines. Windows gives
+// turbo in its own words, as a mode that is 0 when off; a machine without the setting has no `turbo`.
 export function parseProbe(stdout) {
   const text = String(stdout).replace(/\r/g, "");
   const i = text.search(/\nLOAD/);
@@ -130,7 +131,10 @@ export function parseProbe(stdout) {
   if (i < 0) return out;
   for (const line of text.slice(i + 1).split("\n")) {
     const [tag, ...rest] = line.split(" ");
+    const mode = line.match(/Current AC Power Setting Index: 0x([0-9a-f]+)/i)?.[1];
+    if (mode) out.turbo = parseInt(mode, 16) > 0;
     if (tag === "LOAD") out.load = Number(line.match(/LOAD\D*?(\d+(?:\.\d+)?)/)?.[1] ?? NaN) || null;
+    else if (tag === "TURBO") out.turbo = rest[0] === "1";
     else if (tag === "TOP") out.top.push({ cpu: Number(rest[0]), count: Number(rest[1]), name: rest.slice(2).join(" ") });
     else if (tag === "WAIT") { const w = parseWait(line.slice(5)); if (w) out.waits.push(w); }
     else if (tag === "UNIT") out.units.push({ secs: Number(rest[0]), id: rest[1].replace(/\.service$/, ""), command: rest.slice(2).join(" ") });

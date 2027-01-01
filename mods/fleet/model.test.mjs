@@ -114,6 +114,9 @@ test("parseProbe reads load, top programs, waits and units after the JSON", () =
   assert.deepEqual(out.units, [{ secs: 19948, id: "i1302-s6", command: "/usr/bin/bash /home/n/stage6.sh" }]);
   assert.deepEqual(parseProbe('{"a":1}\nLOAD \n'), { json: { a: 1 }, load: null, top: [], waits: [], units: [] });
   assert.deepEqual(parseProbe('{"a":1}\n').load, null);
+  const turbo = (...lines) => parseProbe(['{"a":1}', "LOAD ", ...lines].join("\r\n")).turbo;
+  const windows = (ac) => ["    Possible Setting Index: 001", `    Current AC Power Setting Index: 0x0000000${ac}`, "    Current DC Power Setting Index: 0x00000002"];
+  assert.deepEqual([turbo("TURBO 1"), turbo("TURBO 0"), turbo(...windows(2)), turbo(...windows(0)), turbo()], [true, false, true, false, undefined]);
 });
 
 test("parseWait finds what is waited for wherever the options are", () => {

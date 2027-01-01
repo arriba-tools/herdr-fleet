@@ -512,6 +512,7 @@ export default class Fleet extends View {
           .on_click((_e, cx) => { if (!this.flipped.delete(m.name)) this.flipped.add(m.name); cx.notify(); })
           .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
           .child(div().font_semibold().truncate().child(m.name ?? this.here)))
+        .when(up && Boolean(s?.turbo), (el) => el.child(div().id(`turbo-${key}`).flex_none().tooltip("Turbo boost is on: faster, for much more power").child(svg("mods/fleet/bolt.svg").size(11).text_color(WATTS))))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .when(slim, (el) => el.child(this.dots(t, agents)))
         .child(div().flex_1())
@@ -619,7 +620,7 @@ export default class Fleet extends View {
 
   // What a slim card leaves out.
   details(s, up, c, m, work) {
-    const gone = [this.vitals(s, up, c), s?.disk && diskFree(s.disk), s?.battery && `battery ${pct(s.battery.left)}, ${s.battery.state}`,
+    const gone = [this.vitals(s, up, c), s?.disk && diskFree(s.disk), s?.battery && `battery ${pct(s.battery.left)}, ${s.battery.state}`, s?.turbo != null && `turbo boost ${s.turbo ? "on" : "off"}`,
       this.top(s).length && this.top(s).map((p) => `${p.name} ${p.share}%`).join(", "), (m.programs.length || work.length) && [m.programs.length && `${m.programs.length} programs`, work.length && `${work.length} jobs`].filter(Boolean).join(", ")];
     return [...gone.filter(Boolean), "Click for the full card"].join("\n");
   }
@@ -649,7 +650,7 @@ export default class Fleet extends View {
     return h_flex().flex_none().children(agents.map((a) => {
       const waits = this.waits.agents.get(a.address) ?? [], color = a.status === "blocked" || a.status === "error" ? t.blocked : t.working;
       const rest = this.rests(a);
-      return h_flex().id(`a-${a.address}`).w(11).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
+      return h_flex().id(`a-${a.address}`).w(agents.length > 5 ? 9 : 11).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
         .tooltip([[a.label, a.task, a.role].filter(Boolean).join(" · "), [STATES[a.status] ?? a.status, a.since ? age(a.since) : null, a.msg].filter(Boolean).join(" · "),
           ...waits.map((w) => `waiting for ${waitLabel(w)}, ${waitProgress(w).text}`)].join("\n"))
         .child(div().size(8).rounded(4).when(rest, (el) => el.border_1().border_color(t.dim)).when(!rest, (el) => el.bg(color)));
