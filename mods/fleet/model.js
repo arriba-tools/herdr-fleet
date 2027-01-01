@@ -232,6 +232,7 @@ export function cpuSample(j, at = Date.now(), load = null) {
     ...(j?.disk?.total ? { disk: { used: 100 - (j.disk.available_percent ?? (j.disk.available / j.disk.total) * 100), free: j.disk.available, total: j.disk.total } } : {}),
     ...(Array.isArray(j?.gpus) ? { gpus: j.gpus.map((g) => ({ name: g.name, busy: g.busy_percent ?? 0, used: g.memory?.used ?? null, total: g.memory?.total ?? null, ...(g.watts != null ? { watts: g.watts } : {}) })) } : {}),
     ...(j?.power?.watts != null ? { watts: j.power.watts } : {}),
+    ...(j?.cpu?.watts != null ? { cpuWatts: j.cpu.watts } : {}),
     ...(j?.battery ? { battery: { left: j.battery.percent, state: j.battery.charging ? "charging" : j.battery.plugged_in ? "plugged in" : "on battery" } } : {}),
   };
 }
@@ -247,16 +248,20 @@ export function utilityOf(lines) {
 }
 
 const SUPPLY = 1.1; // what a power supply takes besides
+const REST = 0.7; // how much of an idle machine's draw isn't its processor's
 const POWER_DAYS = 30, MONTH_HOURS = 730;
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-// A machine's draw from the wall in watts: measured, else between its [idle, full] watts by how busy
-// its CPUs are, plus its graphics cards. A third figure is the full watts without turbo. Null without either.
-export function wattsOf({ watts, gpus, busy, turbo }, range) {
+// A machine's draw from the wall in watts: measured, else what its processor and graphics cards measure and
+// most of its idle watts, else between its [idle, full] watts by how busy its CPUs are, plus its graphics
+// cards. A third figure is the full watts without turbo. Null without any.
+export function wattsOf({ watts, cpuWatts, gpus, busy, turbo }, range) {
   if (watts != null) return watts * SUPPLY;
   if (!Array.isArray(range) || busy == null) return null;
+  const cards = (gpus ?? []).reduce((sum, g) => sum + (g.watts ?? 0), 0) * SUPPLY;
+  if (cpuWatts != null) return range[0] * REST + cpuWatts * SUPPLY + cards;
   const full = turbo === false ? range[2] ?? range[1] : range[1];
-  return range[0] + (full - range[0]) * Math.min(1, busy / 100) + (gpus ?? []).reduce((sum, g) => sum + (g.watts ?? 0), 0) * SUPPLY;
+  return range[0] + (full - range[0]) * Math.min(1, busy / 100) + cards;
 }
 
 // The log with these machines' [name, watts] over some seconds added: { day: { secs, wh: { name } } }.

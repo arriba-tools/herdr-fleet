@@ -13,7 +13,7 @@ import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
 import { SignIn, openSignIn } from "./signin.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
-import { POWER, measured, powerCost, priceAt, setPrice, tickPower, watts } from "./power.js";
+import { POWER, wattsFrom, powerCost, priceAt, setPrice, tickPower, watts } from "./power.js";
 import { changing, setTurbo } from "./turbo.js";
 import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
 
@@ -555,7 +555,7 @@ export default class Fleet extends View {
     const p = powerCost(m.name), now = POWER.rate ? watts(m.name) : null;
     if (!p && now == null) return [];
     const over = !p ? "" : p.hours < 1 ? `${Math.max(1, Math.round(p.hours * 60))} min` : p.hours < 48 ? `${Math.round(p.hours)} hours` : `${Math.round(p.hours / 24)} days`;
-    const tip = [`${now == null ? "" : `${Math.round(now)} W now, `}${measured(m.name) ? "as the machine measures it" : "estimated from its CPU use"}`, p && `${Math.round(p.watts)} W on average over ${over} watched`,
+    const tip = [`${now == null ? "" : `${Math.round(now)} W now, `}${wattsFrom(m.name)}`, p && `${Math.round(p.watts)} W on average over ${over} watched`,
       `${(POWER.rate * 100).toFixed(1)}¢ per kWh${POWER.plan ? `, ${POWER.plan}` : ""}`].filter(Boolean).join("\n");
     return [h_flex().id(`power-${key}`).flex_none().gap(6).text_size(11).tooltip(tip)
       .when(now != null, (el) => el.child(div().text_color(WATTS).child(`${Math.round(now)} W`)))

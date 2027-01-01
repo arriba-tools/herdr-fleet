@@ -56,4 +56,8 @@ export async function tickPower(machines) {
 
 // What a machine costs a month, or all of them without a name: { cost, watts, hours, measured }.
 export const powerCost = (name) => (POWER.rate && POWER.log ? monthlyCost(POWER.log, name === undefined ? null : name ?? "here", POWER.rate) : null);
-export const measured = (name) => LAST.get(name)?.watts != null;
+// Where a machine's watts come from.
+export function wattsFrom(name) {
+  const s = LAST.get(name);
+  return s?.watts != null ? "as the machine measures it" : s?.cpuWatts != null ? `${Math.round(s.cpuWatts)} W of it measured in its processor` : "estimated from its CPU use";
+}

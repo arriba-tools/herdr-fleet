@@ -6,7 +6,7 @@
 
 ## Install
 
-Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, 1.4 for its GPU too, 1.8 for a laptop's battery, or 1.9 for the watts that it measures. Then, on the computer running Herdr:
+Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, 1.4 for its GPU too, 1.8 for a laptop's battery, 1.9 for the watts that it measures, or 1.10 for those of a Windows machine's processor. Then, on the computer running Herdr:
 
 ```sh
 git clone https://github.com/arriba-tools/herdr-fleet
@@ -71,7 +71,7 @@ In `~/.config/herdr-app/fleet-power.json`:
 { "rate": 0.36, "plan": "tier 2, with tax", "machines": { "build-box": [14, 100] } }
 ```
 
-Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw, as does another laptop while on battery. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A third figure is its watts when busy with turbo boost off. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
+Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw, as does another laptop while on battery. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. Windows measures most processors' own draw, so there Fleet adds 70% of the idle watts to that, for the rest of the machine, and 10% for the power supply. A third figure is its watts when busy with turbo boost off. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
 
 ### Turbo boost
 

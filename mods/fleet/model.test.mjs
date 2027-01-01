@@ -292,6 +292,9 @@ test("parseCredits takes the account's balance, else the key's own limit", () =>
 test("wattsOf measures, else estimates from CPU use", () => {
   assert.deepEqual([true, false, undefined].map((turbo) => wattsOf({ busy: 100, turbo }, [50, 280, 125])), [280, 125, 280]);
   assert.equal(wattsOf({ busy: 100, turbo: false }, [50, 280]), 280);
+  assert.equal(Math.round(wattsOf({ busy: 100, cpuWatts: 170, gpus: [{ watts: 10 }, {}] }, [60, 280])), 240, "its processor, graphics card and the rest");
+  assert.equal(wattsOf({ busy: 100, cpuWatts: 170 }, undefined), null);
+  assert.deepEqual([cpuSample({ cpu: { busy_percent: 9, watts: 31.5 } }).cpuWatts, "cpuWatts" in cpuSample({ cpu: { busy_percent: 9, watts: null } })], [31.5, false]);
   assert.deepEqual([wattsOf({ watts: 50, busy: 90 }, [1, 2]), wattsOf({ busy: 25 }, [20, 100]), wattsOf({ busy: 140, gpus: [{ watts: 10 }, {}] }, [20, 100]), wattsOf({ busy: 25 }, undefined), wattsOf({}, [20, 100])].map((w) => w && Math.round(w * 10) / 10), [55, 40, 111, null, null]);
 });
 
