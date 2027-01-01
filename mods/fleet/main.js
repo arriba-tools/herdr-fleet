@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { InputState, Input, v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, runningCost, costTotals, monthName, gpuTip, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
+import { POINTS, fleet, fleetPoints, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, runningCost, costTotals, monthName, gpuTip, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, SAMPLES, sample } from "./cpu.js";
 import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
@@ -274,7 +274,7 @@ export default class Fleet extends View {
       .on_key_down((e) => { if (e.key === "escape" && !this.docked) closeOverlay(props().overlay); })
       .child(this.header(t, cards, all, c))
       .when(this.tune, (el) => el.child(this.panel(t, c)))
-      .when(Boolean(cap), (el) => el.child(this.spare(t, c, cap, cards.flatMap((m) => m.agents).filter((a) => this.rests(a)).length)))
+      .when(Boolean(cap), (el) => el.child(this.spare(t, c, cap, cards, cards.flatMap((m) => m.agents).filter((a) => this.rests(a)).length)))
       .child(div().id("fleet-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
       .when(Boolean(EC2.names?.length), (el) => el.child(this.instances(t, c)));
   }
@@ -410,16 +410,25 @@ export default class Fleet extends View {
       .when(!this.docked, (el) => el.child(this.button(t, "fleet-close", "x", "Close", false, () => closeOverlay(props().overlay))));
   }
 
-  spare(t, c, cap, idle) {
+  // The whole fleet's CPU use over the cards, and where there is room.
+  spare(t, c, cap, cards, idle) {
     const full = cap.busy >= 0.9 * cap.total;
+    const pad = this.docked ? 12 : 16, now = Math.round((cap.busy / cap.total) * 100);
+    const minutes = Math.min(POINTS, Math.floor(((this.width || CARD_W) - 2 * pad - 110) / 4));
     const free = Math.round(cap.freest.free);
-    return h_flex().h(24).flex_none().px(this.docked ? 12 : 16).gap(6).items_center().border_b(1).border_color(t.border).text_size(11).text_color(t.dim)
+    const text = h_flex().h(18).gap(6).items_center().text_size(11).text_color(t.dim)
       .child(div().flex_none().text_color(full ? t.blocked : t.foreground).child(`${cap.busy} of ${cap.total} CPUs busy`))
       .child(div().min_w(0).truncate().child(`· most free: ${cap.freest.name ?? this.here} (${free} CPU${free === 1 ? "" : "s"})`))
       .child(div().flex_1())
       .when(idle > 0, (el) => el.child(div().id("idle-toggle").flex_none().cursor_pointer().hover((s) => s.text_color(t.foreground))
         .tooltip("Agents that are idle or done, on every machine")
         .on_click(() => setShared("fleet.settings", { ...c, idle: c.idle === "hide" ? "show" : "hide" })).child(c.idle === "hide" ? `show ${idle} idle` : "hide idle")));
+    return v_flex().flex_none().px(pad).py(6).gap(3).border_b(1).border_color(t.border)
+      .child(h_flex().id("fleet-cpu").h(20).gap(6).items_center().tooltip(`CPU use of all machines together, a bar for each of the last ${minutes} minutes, red from 90%`)
+        .child(div().flex_none().text_size(12).text_color(t.muted).child("All CPUs")).child(div().flex_1())
+        .child(this.bars(t, fleetPoints(cards, HISTORY, LAST), "cpu", t.accent, minutes, 20))
+        .child(h_flex().w(34).flex_none().justify_end().font_semibold().text_size(13).text_color(now >= 90 ? t.blocked : t.foreground).child(`${now}%`)))
+      .child(text);
   }
 
   button(t, id, icon, label, on, action) {

@@ -324,7 +324,8 @@ export function settings(saved) {
   return out;
 }
 
-const POINT_MS = 60000, POINTS = 60;
+export const POINTS = 60;
+const POINT_MS = 60000;
 const mean = (a, b, n) => (a == null ? b : b == null ? a : a + (b - a) / n);
 
 // A machine's readings { cpu, gpu, mem } over the last hour, averaged into minutes: [{ at, n, ... }].
@@ -343,6 +344,17 @@ export function chartBars(points, key, count) {
     if (back < count && p[key] != null) bars[count - 1 - back] = p[key];
   }
   return bars;
+}
+
+// CPU use of all connected machines together each minute, each counting by its CPUs. One that hasn't been
+// read in a minute yet counts as in the minute before.
+export function fleetPoints(cards, history, samples) {
+  const list = cards.filter((m) => m.state === "connected" && samples.get(m.name)?.cpus)
+    .map((m) => ({ cpus: samples.get(m.name).cpus, at: new Map((history.get(m.name) ?? []).filter((p) => p.cpu != null).map((p) => [p.at, p.cpu])) }));
+  return [...new Set(list.flatMap((m) => [...m.at.keys()]))].sort((a, b) => a - b).map((at) => {
+    const read = list.map((m) => ({ cpus: m.cpus, cpu: m.at.get(at) ?? m.at.get(at - POINT_MS) })).filter((m) => m.cpu != null);
+    return { at, cpu: read.reduce((sum, m) => sum + m.cpu * m.cpus, 0) / read.reduce((sum, m) => sum + m.cpus, 0) };
+  });
 }
 
 // Coarse on purpose, so machines that are about as busy don't keep swapping places.

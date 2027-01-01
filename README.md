@@ -45,7 +45,7 @@ Each machine is a slim card of two lines: its name, a bolt that is lit while its
 - **Programs:** shells running something other than their prompt.
 - **Jobs:** on Linux, `systemd-run --user` units (▸), and anywhere, waits without an agent that will run a command (◷).
 
-Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`, and **show 44 idle** to add a hollow dot for each agent that is idle or done, and each machine's count of idle shells. Click a program's row to peek at its terminal.
+Above the cards: the CPU use of all machines together, now and with a bar for each of the last minutes, where a machine counts by its number of CPUs. Under it, `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`, and **show 44 idle** to add a hollow dot for each agent that is idle or done, and each machine's count of idle shells. Click a program's row to peek at its terminal.
 
 The Dock icon counts blocked agents. A notification and sound come when a machine leaves `connected` and when an agent has been blocked for 10 minutes.
 

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -643,4 +643,12 @@ test("finder.py tells which agents are in a clone and name the pull request", ()
   ];
   const out = execFileSync("python3", [new URL("finder.py", import.meta.url).pathname, JSON.stringify({ repo: "o/app", number: "25", agents, folders: [path.join(home, "app2")] })], { env: { ...process.env, HOME: home }, encoding: "utf8" });
   assert.deepEqual(JSON.parse(out), { agents: { t1: { clone: true, named: 3 }, t2: { clone: false, named: 3 }, t3: { clone: false, named: 0 } }, folder: path.join(home, "app") }, "the clone beside app2");
+});
+
+test("fleetPoints adds up the machines' CPU use by their CPUs", () => {
+  const M = 60000, cards = [{ name: "a", state: "connected" }, { name: "b", state: "connected" }, { name: "c", state: "lost" }, { name: "d", state: "connected" }];
+  const samples = new Map([["a", { cpus: 30 }], ["b", { cpus: 10 }], ["c", { cpus: 10 }]]);
+  const history = new Map([["a", [{ at: 0, cpu: 100 }, { at: M, cpu: 20 }, { at: 2 * M, cpu: 40 }, { at: 3 * M, cpu: 40 }]], ["b", [{ at: 0, cpu: 20 }, { at: M, cpu: 60 }]], ["c", [{ at: 0, cpu: 100 }]], ["d", [{ at: 0, cpu: 100 }]]]);
+  assert.deepEqual(fleetPoints(cards, history, samples), [{ at: 0, cpu: 80 }, { at: M, cpu: 30 }, { at: 2 * M, cpu: 45 }, { at: 3 * M, cpu: 40 }]);
+  assert.deepEqual(fleetPoints(cards, new Map(), samples), []);
 });
