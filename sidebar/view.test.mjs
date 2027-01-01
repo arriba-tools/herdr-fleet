@@ -130,13 +130,16 @@ test("wrote.py finds the videos an agent leaves rendering in another folder", ()
   for (let i = 0; i < 3; i++) run(`c${i}`, 3000 - i, 2999 - i, { command: `cd ${film} && ls` });
   put(path.join(rare, "other.mp4"), 2005);
   run("d", 2010, 2000, { command: `cd ${rare} && ls` });
+  run("e", 1800, 1799, { command: `cd ${rare} && nohup ./join.sh --out=joined.mp4 > join.log &` });
+  const joined = put(path.join(rare, "joined.mp4"), 900);
+  put(path.join(rare, "join.log"), 900);
 
   put(path.join(home, ".claude", "projects", "-repo", `${sid}.jsonl`), 0, `${lines.join("\n")}\n`);
   put(path.join(home, ".claude", "sessions", "42.json"), 0, JSON.stringify({ sessionId: sid, name: "my agent" }));
   fs.mkdirSync(repo, { recursive: true });
   const r = spawnSync("python3", [new URL("wrote.py", import.meta.url).pathname, "42", repo, ""], { env: { ...process.env, HOME: home, TMPDIR: top }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).files.map((f) => f.path), [cut, movie]);
+  assert.deepEqual(JSON.parse(r.stdout).files.map((f) => f.path), [joined, cut, movie]);
 });
 
 test("links to the tabs of one pull request are one link, to the newest", () => {

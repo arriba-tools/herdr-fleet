@@ -120,7 +120,7 @@ Rest the pointer on an agent or helper for a second to list what it made in the 
 
 Click an agent and its list stays shut until the pointer comes back. An agent that made nothing has no list.
 
-`sidebar/wrote.py` reads Claude Code's transcripts, so other agents have no list. A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands ran and the command names it or it is in the agent's scratchpad, its own folder or one of the three others its commands go to most. Videos and audio from a command left running count too. A command that changed more than 20 files there, such as a build or a checkout, counts only for the files it names and for up to 20 videos and audio files.
+`sidebar/wrote.py` reads Claude Code's transcripts, so other agents have no list. A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands ran and the command names it or it is in the agent's scratchpad, its own folder or one of the three others its commands go to most. Videos and audio from a command left running count too, and so do those that a command named before they were made. A command that changed more than 20 files there, such as a build or a checkout, counts only for the files it names and for up to 20 videos and audio files.
 
 It reads each transcript from the end, as far back as 256 MB or about a second allows.
 

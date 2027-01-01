@@ -2,7 +2,8 @@
 
 A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands
 ran and the command names it or it is in the agent's scratchpad, its folder or one it works in a lot.
-Videos and sound that a command left running made in those folders count too.
+Videos and sound also count when a command left running made them in those folders, or when a command
+named them before they were made.
 Arguments: the agent's process ID, its folder and its terminal's title."""
 import bisect
 import glob
@@ -199,7 +200,7 @@ def read_commands(seconds):
                 continue
             for d in folders:
                 path = under(d, word)
-                if began <= changed_at(path) <= end and not built(path):
+                if began <= changed_at(path) and (changed_at(path) <= end or MEDIA.search(path)) and not built(path):
                     add(path, changed_at(path))
 
 
