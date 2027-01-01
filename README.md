@@ -153,7 +153,7 @@ The GitHub button groups notifications. When there is nothing new, click it to o
 
 Click a notification to open it, at the comment or review the row quotes if there is one, or its × to dismiss it; either marks it read, as **mark all read** does for a group. The copy icon beside the × copies the link to its pull request, issue or page, as it does for Jira issues and Mattermost messages. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub. Rest the pointer on a pull request or issue to read above the list its state, size, checks and review, and what others did since you last read it, or else the last thing someone did.
 
-A pull request's row also has buttons for what you can do to it. Each takes a second click to confirm, which hides the others, then shows its progress there and in the bar:
+An open pull request has a green check when all of its checks passed, a red cross when one failed and a yellow dot while they run. Its row also has buttons for what you can do to it. Each takes a second click to confirm, which hides the others, then shows its progress there and in the bar:
 
 - **Approve:** on someone else's open pull request that asks for your review or that you can write to.
 - **Merge:** once GitHub says it can be merged, in the way you last merged there, which the second click names: **Merge?**, **Squash?** or **Rebase?** It doesn't show while any check, required or not, is failing or still running.
@@ -177,7 +177,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
 | `hc read` of an agent's terminal | when it finishes or needs you |
 | `gh api notifications` | every 2 min |
-| `gh api graphql` for the pull requests and issues in the list | when one is new or changes, and when the pointer rests on an open pull request |
+| `gh api graphql` for the pull requests and issues in the list | when one is new or changes, every 2 min for open pull requests, and when the pointer rests on one |
 | `gh api` to approve or merge a pull request | when you click its button twice |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |

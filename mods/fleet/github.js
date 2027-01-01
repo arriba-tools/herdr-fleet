@@ -17,11 +17,13 @@ const threadKey = (n) => `${n.id}@${n.at}`;
 const withThreads = (list) => list.map((n) => ({ ...n, ...threads.get(threadKey(n)) }));
 const BATCH = 8;
 
-// Reads the threads not read yet. Large queries are slow, so it asks for a few threads at a time.
+// Reads the threads that are due. Large queries are slow, so it asks for a few threads at a time.
 async function readThreads() {
   const keep = new Set(GITHUB.list.map(threadKey));
   for (const key of threads.keys()) if (!keep.has(key)) threads.delete(key);
-  const wanted = GITHUB.list.filter((n) => n.number && !threads.has(threadKey(n)));
+  // An open pull request is read again each time, since its checks change without a notification.
+  const open = GITHUB.list.filter((n) => n.type === "PullRequest" && ["open", "draft"].includes(n.status?.state) && Date.now() - (latest(n).readAt ?? 0) > FRESH_MS).slice(0, 2 * BATCH);
+  const wanted = GITHUB.list.filter((n) => n.number && (!threads.has(threadKey(n)) || open.includes(n)));
   const batches = [];
   for (let i = 0; i < wanted.length; i += BATCH) batches.push(wanted.slice(i, i + BATCH));
   await Promise.all(batches.map(readSome));

@@ -160,6 +160,14 @@ export function noticeBar(view, t) {
 const SURE_MS = 5000, DOUBLE_MS = 400;
 const METHODS = { merge: "Merge", squash: "Squash", rebase: "Rebase" };
 
+// Whether an open pull request's checks passed; nothing when it has none.
+function checkMark(t, n) {
+  const checks = ["open", "draft"].includes(n.status?.state) ? n.facts?.checks : null;
+  const [src, color, tip] = { passed: ["mods/workspace-chrome/check.svg", GREEN, "All checks passed"], failed: ["mods/fleet/dismiss.svg", RED, "A check failed"], running: [null, t.working, "Checks are still running"] }[checks] ?? [];
+  return h_flex().id(`checks-${n.id}`).w(14).h(16).flex_none().items_center().justify_center().when(Boolean(tip), (el) => el.tooltip(tip)
+    .child(src ? svg(src).size(13).text_color(color) : div().size(7).rounded_full().bg(color)));
+}
+
 // What you can do to a pull request, at the commit it was last read at.
 function acts(n) {
   const name = `${place(n)} ${number(n)}`;
@@ -254,7 +262,7 @@ function notice(view, t, site, n, group, now) {
     .when(OPEN.fresh.has(noticeKey(n)), (el) => el.child(div().absolute().left(10).top(ROW_H / 2 - 3).size(6).rounded_full().bg(t.accent)))
     .child(glyph(n).text_color(jira ? JIRA_BLUE : n.type === "Mattermost" ? MATTERMOST_BLUE : n.status ? stateColor(t, n.status) : color(t, group)))
     .child(div().w(jira ? 74 : 110).flex_none().truncate().text_color(t.muted).child(place(n)))
-    .when(n.type !== "Agent" && n.type !== "Mattermost" && !jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))))
+    .when(n.type !== "Agent" && n.type !== "Mattermost" && !jira && group !== "releases", (el) => el.child(div().w(44).flex_none().text_color(t.dim).child(number(n))).child(checkMark(t, n)))
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
