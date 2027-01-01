@@ -122,17 +122,24 @@ export function waitProgress({ secs, timeout }) {
   return limit ? { share: Math.min(1, (secs ?? 0) / limit), text: `${span(secs)} of ${span(limit)}` } : { share: null, text: span(secs) };
 }
 
-// The probe in cpu.js prints wait-arriba's JSON, then LOAD, TURBO, TOP, WAIT and UNIT lines. Windows gives
-// turbo in its own words, as a mode that is 0 when off; a machine without the setting has no `turbo`.
+// The boost modes { ac, dc } of Windows' power plan in what powercfg prints, 0 being off; null without them.
+export function readBoost(text) {
+  const mode = (power) => String(text ?? "").match(new RegExp(`Current ${power} Power Setting Index: 0x([0-9a-f]+)`, "i"))?.[1];
+  const ac = mode("AC"), dc = mode("DC");
+  return ac ? { ac: parseInt(ac, 16), dc: parseInt(dc ?? ac, 16) } : null;
+}
+
+// The probe in cpu.js prints wait-arriba's JSON, then LOAD, TURBO, TOP, WAIT and UNIT lines, and Windows its
+// boost modes instead of TURBO. A machine without the setting has no `turbo`.
 export function parseProbe(stdout) {
   const text = String(stdout).replace(/\r/g, "");
   const i = text.search(/\nLOAD/);
   const out = { json: JSON.parse(i < 0 ? text : text.slice(0, i)), load: null, top: [], waits: [], units: [] };
   if (i < 0) return out;
+  const boost = readBoost(text.slice(i));
+  if (boost) Object.assign(out, { boost, turbo: boost.ac > 0 });
   for (const line of text.slice(i + 1).split("\n")) {
     const [tag, ...rest] = line.split(" ");
-    const mode = line.match(/Current AC Power Setting Index: 0x([0-9a-f]+)/i)?.[1];
-    if (mode) out.turbo = parseInt(mode, 16) > 0;
     if (tag === "LOAD") out.load = Number(line.match(/LOAD\D*?(\d+(?:\.\d+)?)/)?.[1] ?? NaN) || null;
     else if (tag === "TURBO") out.turbo = rest[0] === "1";
     else if (tag === "TOP") out.top.push({ cpu: Number(rest[0]), count: Number(rest[1]), name: rest.slice(2).join(" ") });
@@ -244,11 +251,12 @@ const POWER_DAYS = 30, MONTH_HOURS = 730;
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 // A machine's draw from the wall in watts: measured, else between its [idle, full] watts by how busy
-// its CPUs are, plus its graphics cards. Null without either.
-export function wattsOf({ watts, gpus, busy }, range) {
+// its CPUs are, plus its graphics cards. A third figure is the full watts without turbo. Null without either.
+export function wattsOf({ watts, gpus, busy, turbo }, range) {
   if (watts != null) return watts * SUPPLY;
   if (!Array.isArray(range) || busy == null) return null;
-  return range[0] + (range[1] - range[0]) * Math.min(1, busy / 100) + (gpus ?? []).reduce((sum, g) => sum + (g.watts ?? 0), 0) * SUPPLY;
+  const full = turbo === false ? range[2] ?? range[1] : range[1];
+  return range[0] + (full - range[0]) * Math.min(1, busy / 100) + (gpus ?? []).reduce((sum, g) => sum + (g.watts ?? 0), 0) * SUPPLY;
 }
 
 // The log with these machines' [name, watts] over some seconds added: { day: { secs, wh: { name } } }.

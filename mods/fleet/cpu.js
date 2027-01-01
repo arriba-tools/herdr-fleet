@@ -61,8 +61,8 @@ export async function sample(machine, fresh = 0) {
   started.set(machine, now);
   running.add(machine);
   try {
-    const { json, load, top, waits, units, turbo } = await print(machine);
-    const s = { ...cpuSample(json, Date.now(), load), top, waits, units, turbo };
+    const { json, load, top, waits, units, turbo, boost } = await print(machine);
+    const s = { ...cpuSample(json, Date.now(), load), top, waits, units, turbo, boost };
     LAST.set(machine, s);
     noteBattery(LOW, machine, s.battery, now);
     HISTORY.set(machine, addPoint(HISTORY.get(machine) ?? [], s.at, { cpu: s.busy, gpu: s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null, mem: s.mem }));

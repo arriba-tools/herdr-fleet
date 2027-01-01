@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -117,6 +117,8 @@ test("parseProbe reads load, top programs, waits and units after the JSON", () =
   const turbo = (...lines) => parseProbe(['{"a":1}', "LOAD ", ...lines].join("\r\n")).turbo;
   const windows = (ac) => ["    Possible Setting Index: 001", `    Current AC Power Setting Index: 0x0000000${ac}`, "    Current DC Power Setting Index: 0x00000002"];
   assert.deepEqual([turbo("TURBO 1"), turbo("TURBO 0"), turbo(...windows(2)), turbo(...windows(0)), turbo()], [true, false, true, false, undefined]);
+  assert.deepEqual(parseProbe(['{"a":1}', "LOAD ", ...windows(0)].join("\n")).boost, { ac: 0, dc: 2 });
+  assert.deepEqual([readBoost("Invalid Parameters"), readBoost(undefined)], [null, null]);
 });
 
 test("parseWait finds what is waited for wherever the options are", () => {
@@ -284,6 +286,8 @@ test("parseCredits takes the account's balance, else the key's own limit", () =>
 });
 
 test("wattsOf measures, else estimates from CPU use", () => {
+  assert.deepEqual([true, false, undefined].map((turbo) => wattsOf({ busy: 100, turbo }, [50, 280, 125])), [280, 125, 280]);
+  assert.equal(wattsOf({ busy: 100, turbo: false }, [50, 280]), 280);
   assert.deepEqual([wattsOf({ watts: 50, busy: 90 }, [1, 2]), wattsOf({ busy: 25 }, [20, 100]), wattsOf({ busy: 140, gpus: [{ watts: 10 }, {}] }, [20, 100]), wattsOf({ busy: 25 }, undefined), wattsOf({}, [20, 100])].map((w) => w && Math.round(w * 10) / 10), [55, 40, 111, null, null]);
 });
 

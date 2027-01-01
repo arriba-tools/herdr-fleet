@@ -34,7 +34,7 @@ Run it again after pulling. The other scripts below are optional.
 
 ## Fleet
 
-Each machine is a slim card of two lines: its name, a bolt while its processor's turbo boost is on (Windows, and Intel on Linux), a dot for each agent, and its CPU use after a bar for each of its last minutes; then its power, GPU, memory and disk. A laptop that runs on its battery shows that too. Point at the name for the rest, or click it for the full card, which the **Cards** setting makes the usual one:
+Each machine is a slim card of two lines: its name, a bolt that is lit while its processor's [turbo boost](#turbo-boost) is on, a dot for each agent, and its CPU use after a bar for each of its last minutes; then its power, GPU, memory and disk. A laptop that runs on its battery shows that too. Point at the name for the rest, or click it for the full card, which the **Cards** setting makes the usual one:
 
 - **Header:** a green dot when hc is connected, the name, and its power.
 - **Gauges:** CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the home folder's disk is, all red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The bars start over when Herdr does.
@@ -71,7 +71,11 @@ In `~/.config/herdr-app/fleet-power.json`:
 { "rate": 0.36, "plan": "tier 2, with tax", "machines": { "build-box": [14, 100] } }
 ```
 
-Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw, as does another laptop while on battery. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
+Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw, as does another laptop while on battery. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A third figure is its watts when busy with turbo boost off. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
+
+### Turbo boost
+
+Windows machines and Intel ones on Linux have a bolt by their name, dim while turbo boost is off. Click it on a Windows machine to switch turbo boost, which keeps its programs running. It changes the boost mode of the power plan in use, plugged in and on battery, and turning it on again restores the modes it had. Linux leaves the setting to an administrator.
 
 ### EC2
 

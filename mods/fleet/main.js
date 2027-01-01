@@ -14,6 +14,7 @@ import { SignIn, openSignIn } from "./signin.js";
 import { AGENTS, readAgents } from "./agents.js";
 import { doLater } from "./later.js";
 import { POWER, measured, powerCost, priceAt, setPrice, tickPower, watts } from "./power.js";
+import { changing, setTurbo } from "./turbo.js";
 import { PULSE_MS, closeStray, glow, noticeBar, noticeList, watchNotices } from "./notices.js";
 
 const MACHINES_EVERY = 30000;
@@ -512,7 +513,7 @@ export default class Fleet extends View {
           .on_click((_e, cx) => { if (!this.flipped.delete(m.name)) this.flipped.add(m.name); cx.notify(); })
           .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
           .child(div().font_semibold().truncate().child(m.name ?? this.here)))
-        .when(up && Boolean(s?.turbo), (el) => el.child(div().id(`turbo-${key}`).flex_none().tooltip("Turbo boost is on: faster, for much more power").child(svg("mods/fleet/bolt.svg").size(11).text_color(WATTS))))
+        .when(up && s?.turbo != null, (el) => el.child(this.bolt(t, m, s, key)))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .when(slim, (el) => el.child(this.dots(t, agents)))
         .child(div().flex_1())
@@ -618,6 +619,23 @@ export default class Fleet extends View {
       .children(chartBars(points, key, count).map((v) => div().w(3).flex_none().h(v == null ? 0 : Math.max(1, Math.round((v / 100) * height))).bg(v >= 90 ? t.blocked : color)));
   }
 
+  // Lit while turbo boost is on. A click switches it on Windows; Linux leaves that to an administrator.
+  bolt(t, m, s, key) {
+    const busy = changing.has(m.name), can = Boolean(s.boost), name = m.name ?? this.here;
+    const now = s.turbo ? "Turbo boost is on: faster, for much more power" : "Turbo boost is off: slower, for much less power";
+    const icon = svg("mods/fleet/bolt.svg").size(11).text_color(s.turbo ? WATTS : t.dim);
+    const flip = (cx) => cx.spawn(async (cx) => {
+      const done = setTurbo(m.name, !s.turbo);
+      cx.notify();
+      try { await done; } catch (e) { notify({ title: `Can't switch turbo boost on ${name}`, body: String(e?.message ?? e), level: "warning" }); }
+      cx.notify();
+    });
+    return h_flex().id(`turbo-${key}`).w(15).h(16).flex_none().items_center().justify_center().rounded(4)
+      .tooltip(busy ? "Switching turbo boost…" : can ? `${now}\nClick to turn it ${s.turbo ? "off" : "on"}` : `${now}\nOnly an administrator can switch it here`)
+      .when(can && !busy, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); flip(cx); }))
+      .child(busy ? div().child(icon).loop("opacity", { from: 0.25, to: 1, period: 900 }) : icon);
+  }
+
   // What a slim card leaves out.
   details(s, up, c, m, work) {
     const gone = [this.vitals(s, up, c), s?.disk && diskFree(s.disk), s?.battery && `battery ${pct(s.battery.left)}, ${s.battery.state}`, s?.turbo != null && `turbo boost ${s.turbo ? "on" : "off"}`,
@@ -647,13 +665,14 @@ export default class Fleet extends View {
 
   // One for each agent: red when it needs you or failed, yellow while it works, hollow when idle.
   dots(t, agents) {
+    const slot = Math.max(5, Math.min(11, Math.floor(55 / agents.length))); // the room of five, shared by more
     return h_flex().flex_none().children(agents.map((a) => {
       const waits = this.waits.agents.get(a.address) ?? [], color = a.status === "blocked" || a.status === "error" ? t.blocked : t.working;
       const rest = this.rests(a);
-      return h_flex().id(`a-${a.address}`).w(agents.length > 5 ? 9 : 11).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
+      return h_flex().id(`a-${a.address}`).w(slot).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
         .tooltip([[a.label, a.task, a.role].filter(Boolean).join(" · "), [STATES[a.status] ?? a.status, a.since ? age(a.since) : null, a.msg].filter(Boolean).join(" · "),
           ...waits.map((w) => `waiting for ${waitLabel(w)}, ${waitProgress(w).text}`)].join("\n"))
-        .child(div().size(8).rounded(4).when(rest, (el) => el.border_1().border_color(t.dim)).when(!rest, (el) => el.bg(color)));
+        .child(div().size(Math.min(8, slot - 1)).rounded_full().when(rest, (el) => el.border_1().border_color(t.dim)).when(!rest, (el) => el.bg(color)));
     }));
   }
 
