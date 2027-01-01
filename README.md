@@ -36,17 +36,16 @@ Run it again after pulling. The other scripts below are optional.
 
 Each machine is a card:
 
-- **Header:** a green dot when hc is connected, the name, and CPU, GPU, memory and disk use.
-- **Meters:** a bar per CPU (efficiency cores dimmer), a magenta bar per GPU, a teal bar for memory and a yellow one for the home folder's disk, in the header's order and each red from 90%; then the last 24 CPU totals.
+- **Header:** a green dot when hc is connected, the name, and its power.
+- **Gauges:** CPU, GPU, memory and the home folder's disk, each number over a chart of the last 30 minutes, red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The charts start over when Herdr does.
 - **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
 - **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once Fleet has a [price](#power-cost). The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
-- **Agents:** blocked, failed and working, with `task` and `role` labels, the last message and time in that state. Runners started with `hc run` show too.
+- **Agents:** a dot each beside the vitals, red for one that needs you or failed and yellow for one that works. Point at a dot for the agent's name, `task` and `role` labels, last message, time in that state and the `wait-arriba` waits it is in. Click it to go to the agent's tab. Runners started with `hc run` count too.
 - **Programs:** shells running something other than their prompt.
-- **Waits:** an agent in a `wait-arriba` wait has a bar and the time so far against its limit; of several, the one that ends first. An agent without a message shows what it waits for, such as `◷ run.log`. Point at it for the whole command. One left behind by an agent that is gone isn't listed.
 - **Jobs:** on Linux, `systemd-run --user` units (▸), and anywhere, waits without an agent that will run a command (◷).
 
-Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`, and **show 44 idle** to list the agents that are idle or done too, with each machine's count of idle shells. Click an agent to go to its tab, or another row to peek at its terminal.
+Above the cards: `83 of 108 CPUs busy · most free: macmini-m5-pro (13 CPUs)`, and **show 44 idle** to add a hollow dot for each agent that is idle or done, and each machine's count of idle shells. Click a program's row to peek at its terminal.
 
 The Dock icon counts blocked agents. A notification and sound come when a machine leaves `connected` and when an agent has been blocked for 10 minutes.
 

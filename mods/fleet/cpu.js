@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { cpuSample, noteBattery, parseProbe } from "./model.js";
+import { addPoint, cpuSample, noteBattery, parseProbe } from "./model.js";
 
 // One call per machine and refresh. The PATH covers machines that keep wait-arriba where a non-login
 // shell doesn't look. Windows stops after LOAD: it has no load average, and hc's sh there has no awk.
@@ -18,7 +18,6 @@ if [ -r /proc/uptime ] && command -v systemctl >/dev/null 2>&1; then
       /^Id=/ { id = substr($0, 4) } /^Transient=/ { tr = substr($0, 11) } /^Description=/ { d = substr($0, 13) }
       /^ActiveEnterTimestampMonotonic=/ { t = substr($0, 31) } /^$/ { out() } END { out() }'
 fi`;
-export const HISTORY_KEEP = 24;
 
 const way = new Map();
 const started = new Map();
@@ -26,7 +25,9 @@ const running = new Set(); // a closed view's task may never reach finally, so s
 const STUCK_AFTER = 45000;
 export const SAMPLES = { count: 0 };
 export const LAST = new Map();
-export const HISTORY = new Map();
+// Kept for this run of Herdr, so that it outlives a reload of the mod.
+const SAVED = "fleet.history";
+export const HISTORY = new Map(JSON.parse(sessionStorage.getItem(SAVED) ?? "[]"));
 export const LOW = new Map();
 
 async function print(machine) {
@@ -59,10 +60,8 @@ export async function sample(machine, fresh = 0) {
     const s = { ...cpuSample(json, Date.now(), load), top, waits, units };
     LAST.set(machine, s);
     noteBattery(LOW, machine, s.battery, now);
-    const h = HISTORY.get(machine) ?? [];
-    h.push(s.busy);
-    if (h.length > HISTORY_KEEP) h.splice(0, h.length - HISTORY_KEEP);
-    HISTORY.set(machine, h);
+    HISTORY.set(machine, addPoint(HISTORY.get(machine) ?? [], s.at, { cpu: s.busy, gpu: s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null, mem: s.mem }));
+    sessionStorage.setItem(SAVED, JSON.stringify([...HISTORY]));
   } catch (e) {
     LAST.set(machine, { ...(LAST.get(machine) ?? {}), error: String(e?.message ?? e) });
   } finally {

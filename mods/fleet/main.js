@@ -1,8 +1,8 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, PathBuilder } from "gpui-kit";
 import { InputState, Input, v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
-import { LAST, LOW, HISTORY, HISTORY_KEEP, SAMPLES, sample } from "./cpu.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, chartLine, HISTORY_MINUTES, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
+import { LAST, LOW, HISTORY, SAMPLES, sample } from "./cpu.js";
 import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
@@ -20,17 +20,17 @@ const CARD_W = 340;
 const cents = (rate) => (rate ? String(Math.round(rate * 1000) / 10) : "");
 const WATTS = "#d8cc96", COST = "#8fc99d"; // soft yellow and green
 const PANE_W = 400;
-const METER_H = 24;
+const CHART_H = 22;
+const STATES = { blocked: "needs you", error: "failed" };
 const JOBS_SHOWN = 5;
 const EC2_ROWS_H = 172;
-const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const EC2_CONSOLE = "https://console.aws.amazon.com/ec2/home#Instances:";
 
 const stop = (_e, cx) => cx.stop_propagation();
 const open = (url) => exec("open", [url]).catch(() => {});
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
-const fade = (c) => String(c).slice(0, 7) + "8c";
+const faint = (c) => String(c).slice(0, 7) + "47";
 const since = (at, now) => (now - at < 60000 ? "just now" : `${age(at, now)} ago`);
 const conf = () => settings(shared("fleet.settings"));
 const pulses = (machine) => Date.now() - LOW.get(machine) < PULSE_MS;
@@ -254,12 +254,11 @@ export default class Fleet extends View {
     const c = conf();
     let cards = this.list ? fleet(this.list, terminals()) : [];
     if (c.offline === "hide") cards = cards.filter((m) => m.state === "connected");
-    cards = order(cards, c.sort, c.dir[c.sort], (m) => busyness(HISTORY.get(m.name), LAST.get(m.name)), (m) => m.name ?? this.here);
+    cards = order(cards, c.sort, c.dir[c.sort], (m) => busyness(HISTORY.get(m.name)?.map((p) => p.cpu), LAST.get(m.name)), (m) => m.name ?? this.here);
     const all = counts(cards.flatMap((m) => m.agents));
     this.waits = placeWaits(cards, LAST);
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
-    this.roomy = !this.width || this.width / n >= CARD_W + 30;
-    const cols = columns(cards, n, (m) => 5 + this.shown(m, c).length + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
+    const cols = columns(cards, n, (m) => 5 + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
     const cap = capacity(cards, LAST);
     const body = !this.list
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
@@ -502,21 +501,13 @@ export default class Fleet extends View {
         .child(div().font_semibold().truncate().child(m.name ?? this.here))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .child(div().flex_1())
-        .children(this.roomy ? [this.readings(t, s)] : this.power(t, m, key)))
-      .when(!this.roomy, (el) => el.child(this.readings(t, s)))
-      .child(h_flex().h(METER_H).gap(10).items_end()
-        .child(this.cores(t, s, key))
-        .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
-        .when(s?.mem != null, (el) => el.child(this.bar(t, `mem-${key}`, s.mem, t.ansi6, "Memory in use, red from 90%")))
-        .when(s?.disk != null, (el) => el.child(this.bar(t, `disk-${key}`, s.disk.used, t.ansi3, diskTip(s.disk))))
-        .child(div().flex_1())
-        .child(this.history(t, m.name, key, c)))
+        .children(this.power(t, m, key)))
+      .child(this.gauges(t, m, s, key))
       .child(h_flex().gap(8).items_center().text_size(11)
         .child(div().flex_1().min_w(0).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
-        .children(this.roomy ? this.power(t, m, key) : [])
+        .child(this.dots(t, this.shown(m, c)))
         .when(s?.battery != null, (el) => el.child(this.battery(t, s.battery, key))))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
-      .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
       .children(m.programs.map((p) => this.programRow(t, p)))
       .children(work.slice(0, JOBS_SHOWN).map((j, i) => this.jobRow(t, j, `${key}-${i}`)))
       .when(foot.length > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(foot.join(" · "))));
@@ -590,63 +581,42 @@ export default class Fleet extends View {
       .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
-  // CPU, GPU and memory use, in the order of their bars below.
-  readings(t, s) {
-    const value = (v) => div().font_semibold().text_color(Math.round(v ?? 0) >= 90 ? t.blocked : t.foreground).child(pct(v));
-    const item = (name, values) => h_flex().flex_none().gap(3).items_center()
-      .child(div().text_size(10.5).text_color(t.dim).child(name)).children(values.map(value));
-    return h_flex().flex_none().gap(7).items_center().text_size(12)
-      .child(item("CPU", [s?.busy]))
-      .when((s?.gpus ?? []).length > 0, (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
-      .when(s?.mem != null, (el) => el.child(item("MEM", [s.mem])))
-      .when(s?.disk != null, (el) => el.child(item("DISK", [s.disk.used])));
+  // CPU, GPU, memory and disk, each with its number over its recent use; the disk barely moves, so it is level.
+  gauges(t, m, s, key) {
+    const points = HISTORY.get(m.name) ?? [], gpus = s?.gpus ?? [], over = `over the last ${HISTORY_MINUTES} minutes`;
+    const full = (s?.cores ?? []).filter((c) => c.busy >= 90).length;
+    const gauge = (name, value, color, line, tip) => v_flex().id(`${name}-${key}`).flex_1().min_w(0).gap(3).tooltip(tip)
+      .child(h_flex().h(15).items_center().justify_between().child(div().text_size(10.5).text_color(t.dim).child(name))
+        .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value))))
+      .child(this.chart(t, line, color));
+    return h_flex().gap(8).children([
+      gauge("CPU", s?.busy, t.accent, chartLine(points, "cpu"), `CPU use ${over}${full ? `; ${full} of ${s.cpus} CPUs are at 90% or more now` : ""}`),
+      gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, t.ansi5, gpus.length ? chartLine(points, "gpu") : [], gpus.length ? gpus.map(gpuTip).join("\n") : "No GPU that can be read"),
+      gauge("MEM", s?.mem, t.ansi6, chartLine(points, "mem"), `Memory in use ${over}`),
+      gauge("DISK", s?.disk?.used, t.ansi3, s?.disk ? [[0, 98 - s.disk.used * 0.94], [100, 98 - s.disk.used * 0.94]] : [], s?.disk ? diskTip(s.disk) : "No disk reading"),
+    ]);
   }
 
-  bar(t, id, value, color, tip) {
-    return div().id(id).w(8).h(METER_H).flex().items_end().bg(t.raised).tooltip(tip)
-      .child(div().w_full().h(Math.max(2, Math.round((value / 100) * METER_H))).bg(value >= 90 ? t.blocked : color));
+  chart(t, line, color) {
+    const at = ([x, y]) => [`${x.toFixed(1)}%`, `${y.toFixed(1)}%`];
+    const layer = (path, paint) => globalThis.window.paint_path(path.build(), paint).absolute().top(0).left(0).size_full();
+    const draw = (path, points) => points.reduce((p, point) => p.line_to(...at(point)), path);
+    return div().relative().w_full().h(CHART_H).rounded(3).overflow_hidden().bg(t.raised).children(!line.length ? [] : [
+      layer(draw(PathBuilder.fill().move_to(...at([line[0][0], 100])), [...line, [line.at(-1)[0], 100]]).close(), faint(color)),
+      layer(draw(PathBuilder.stroke(1.4).move_to(...at(line[0])), line.slice(1)), color),
+    ]);
   }
 
-  cores(t, s, key) {
-    return h_flex().id(`cores-${key}`).h(METER_H).gap(1).items_end()
-      .tooltip("Each CPU's use, red from 90%; dimmer bars are efficiency cores").children((s?.cores ?? []).map((c) =>
-      div().w(5).h(Math.max(2, Math.round((c.busy / 100) * METER_H)))
-        .bg(c.busy >= 90 ? t.blocked : c.efficiency ? fade(t.accent) : t.accent)));
-  }
-
-  gpus(t, s, key) {
-    return h_flex().h(METER_H).gap(2).items_end().children(s.gpus.map((g, i) => this.bar(t, `gpu-${key}-${i}`, g.busy, t.ansi5, gpuTip(g))));
-  }
-
-  // Narrows before the meters do, keeping its latest readings.
-  history(t, name, key, c) {
-    return h_flex().id(`history-${key}`).w(HISTORY_KEEP * 4).min_w(36).h(METER_H).gap(1).items_end().justify_end().overflow_hidden().bg(t.raised)
-      .tooltip(`Total CPU use, last ${Math.round((HISTORY_KEEP * c.every) / 60)} minutes`).children((HISTORY.get(name) ?? []).map((b) =>
-      div().w(3).flex_none().h(Math.max(1, Math.round(((b ?? 0) / 100) * METER_H))).bg((b ?? 0) >= 90 ? t.blocked : t.muted)));
-  }
-
-  mark(t, status) {
-    const m = div().w(12).flex_none().text_center();
-    if (status === "working") return m.text_color(t.working).frames(SPIN, 90);
-    if (status === "blocked") return m.text_color(t.blocked).child("●");
-    if (status === "error") return m.text_color(t.blocked).child("✕");
-    if (status === "done") return m.text_color(t.done).child("✓");
-    return m.text_color(t.idle).child("○");
-  }
-
-  agentRow(t, a) {
-    const tag = [a.task, a.role].filter(Boolean).join(" · ");
-    const all = this.waits.agents.get(a.address) ?? [];
-    const tip = [[a.address, a.folder, a.app, tag, a.msg].filter(Boolean).join(" · "), ...all.map((w) => w.command)].join("\n");
-    const waits = a.status === "blocked" || a.status === "error" ? [] : all; // what stopped it matters more
-    return h_flex().id(`a-${a.address}`).gap(6).px(4).h(20).items_center().rounded(4).cursor_pointer()
-      .hover((s) => s.bg(t.hover)).tooltip(tip).on_click(() => this.go(a))
-      .child(this.mark(t, a.status))
-      .child(div().flex_none().max_w(150).truncate().child(a.label))
-      .when(Boolean(tag), (el) => el.child(div().flex_none().max_w(90).truncate().px(4).rounded(3).bg(t.raised)
-        .text_size(10.5).text_color(t.muted).child(tag)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(a.msg || (waits.length ? `◷ ${waitLabel(waits[0])}` : "")))
-      .child(waits.length ? this.progress(t, waits[0]) : div().flex_none().text_size(11).text_color(t.dim).child(age(a.since)));
+  // One for each agent: red when it needs you or failed, yellow while it works, hollow when idle.
+  dots(t, agents) {
+    return h_flex().flex_none().children(agents.map((a) => {
+      const waits = this.waits.agents.get(a.address) ?? [], color = a.status === "blocked" || a.status === "error" ? t.blocked : t.working;
+      const rest = this.rests(a);
+      return h_flex().id(`a-${a.address}`).w(13).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
+        .tooltip([[a.label, a.task, a.role].filter(Boolean).join(" · "), [STATES[a.status] ?? a.status, a.since ? age(a.since) : null, a.msg].filter(Boolean).join(" · "),
+          ...waits.map((w) => `waiting for ${waitLabel(w)}, ${waitProgress(w).text}`)].join("\n"))
+        .child(div().size(8).rounded(4).when(rest, (el) => el.border_1().border_color(t.dim)).when(!rest, (el) => el.bg(color)));
+    }));
   }
 
   programRow(t, p) {
