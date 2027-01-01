@@ -153,7 +153,7 @@ The GitHub button groups notifications. When there is nothing new, click it to o
 
 Click a notification to open it, at the comment or review the row quotes if there is one, or its × to dismiss it; either marks it read, as **mark all read** does for a group. The copy icon beside the × copies the link to its pull request, issue or page, as it does for Jira issues and Mattermost messages. That needs `gh auth refresh -h github.com -s notifications`. The list holds the newest 50 from GitHub. Rest the pointer on a pull request or issue to read above the list its state, size, checks and review, and what others did since you last read it, or else the last thing someone did.
 
-A pull request's row also has buttons for what you can do to it. Each takes a second click to confirm:
+A pull request's row also has buttons for what you can do to it. Each takes a second click to confirm, which hides the others, then shows its progress there and in the bar:
 
 - **Approve:** on someone else's open pull request that asks for your review or that you can write to.
 - **Merge:** once GitHub says it can be merged, in the way you last merged there, which the second click names: **Merge?**, **Squash?** or **Rebase?** It doesn't show while any check, required or not, is failing or still running.

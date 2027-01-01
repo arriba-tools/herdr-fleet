@@ -135,6 +135,7 @@ function siteButton(view, t, id) {
     .when(fresh.length > 0, (el) => el.child(glow(tint, 6, Boolean(CAME[id]?.at))))
     .child(svg(site.logo).size(14).flex_none().text_color(id === "jira" ? JIRA_BLUE : id === "mattermost" ? MATTERMOST_BLUE : top ? t.foreground : t.dim))
     .children(problem(t, site))
+    .children(id === "github" ? [...GITHUB.acting.values()].slice(0, 1).map((doing) => progress(doing, ` ${doing.name}`)) : [])
     .when(!top && !site.at.error, (el) => el.child(div().flex_none().text_color(t.dim).child(list ? site.quiet ?? "nothing new" : "reading…")))
     .when(Boolean(top), (el) => el
       .when(fresh.length > 0, (el) => el.child(div().flex_none().px(6).rounded(5).bg(t.selected).text_color(tint).text_size(11).font_semibold().child(`${fresh.length} new`)))
@@ -164,38 +165,50 @@ function acts(n) {
   const name = `${place(n)} ${number(n)}`;
   const { method, head, base } = n.merge ?? n.both ?? {};
   return [
-    ...(n.approve ? [{ kind: "approve", head: n.approve, color: GREEN, labels: { ask: "Approve", sure: "Confirm?", busy: "…", done: "Approved" },
+    ...(n.approve ? [{ kind: "approve", head: n.approve, color: GREEN, width: 68, labels: { ask: "Approve", sure: "Confirm?" },
       tip: `Approve ${name} at ${n.approve.slice(0, 7)}`, sure: `Click again to approve ${name} on GitHub` }] : []),
-    ...(n.both ? [{ kind: "both", head, method, color: PURPLE, width: 104, labels: { ask: "Approve & merge", sure: `Approve & ${method}?`, busy: "…", done: "Merged" },
+    ...(n.both ? [{ kind: "both", head, method, color: PURPLE, width: 116, labels: { ask: "Approve & merge", sure: `Approve & ${method}?` },
       tip: `Approve ${name}, then ${method} it into ${base}, at ${head.slice(0, 7)}`, sure: `Click again to approve ${name} and ${method} it into ${base} on GitHub` }] : []),
-    ...(n.merge ? [{ kind: "merge", head, method, color: PURPLE, labels: { ask: "Merge", sure: `${METHODS[method]}?`, busy: "…", done: "Merged" },
+    ...(n.merge ? [{ kind: "merge", head, method, color: PURPLE, width: 68, labels: { ask: "Merge", sure: `${METHODS[method]}?` },
       tip: `${METHODS[method]} ${name} into ${base} at ${head.slice(0, 7)}`, sure: `Click again to ${method} ${name} into ${base} on GitHub` }] : []),
   ];
 }
 
+const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+// What is being done to a pull request, such as "Merging…", then that it is done.
+function progress({ step, now }, what = "") {
+  const color = now.startsWith("Approv") ? GREEN : PURPLE;
+  return h_flex().h(20).px(8).gap(6).flex_none().items_center().rounded(5).bg(`${color}2e`).text_color(color).text_size(11.5).font_medium()
+    .child(step === "busy" ? div().w(10).frames(SPIN, 90) : div().w(10).child("✓")).child(`${now}${what}${step === "busy" ? "…" : ""}`);
+}
+
+const GAP = 6, PROGRESS_W = 104;
+// A pull request's buttons. Once you pick one the others hide, but keep their place, so that the picked
+// one stays under the pointer; then the whole place shows the progress and takes any more clicks.
+function actButtons(view, t, n, buttons) {
+  const doing = GITHUB.acting.get(n.id), width = buttons.reduce((sum, b) => sum + b.width + GAP, -GAP);
+  const picked = view.sure?.id === n.id ? buttons.find((b) => b.kind === view.sure.kind && b.head === view.sure.head) : null;
+  return h_flex().id(`acts-${n.id}`).w(doing ? Math.max(width, PROGRESS_W) : width).flex_none().gap(GAP).justify_end().on_click((_e, cx) => cx.stop_propagation())
+    .children(doing ? [progress(doing)] : buttons.map((b) => (picked && b !== picked ? div().w(b.width).flex_none() : actButton(view, n, b, b === picked))));
+}
+
 // Takes a second click to act. A double click doesn't count as one.
-function actButton(view, t, n, { kind, head, method, color, width = 68, labels, tip, sure }) {
-  const doing = GITHUB.acting.get(n.id);
-  const asked = view.sure?.id === n.id && view.sure.kind === kind && view.sure.head === head;
-  const step = doing?.kind === kind ? doing.step : doing ? "wait" : asked ? "sure" : "ask";
+function actButton(view, n, { kind, head, method, color, width, labels, tip, sure }, picked) {
   const press = (cx) => {
-    if (step === "ask") {
+    if (!picked) {
       const asked = view.sure = { id: n.id, kind, head, at: Date.now() };
       GITHUB.declined = null;
       cx.timer.after(SURE_MS, (cx) => { if (view.sure === asked) { view.sure = null; cx.notify(); } });
-    } else if (step === "sure" && Date.now() - view.sure.at > DOUBLE_MS) {
+    } else if (Date.now() - view.sure.at > DOUBLE_MS) {
       view.sure = null;
-      view.doing = { ...view.doing, [n.id]: acts(n) }; // the same buttons until it is done
+      view.doing = { ...view.doing, [n.id]: acts(n) }; // the same place until it is done
       act(n, kind, head, method);
     }
     cx.notify();
   };
   return h_flex().id(`${kind}-${n.id}`).w(width).h(20).flex_none().items_center().justify_center().rounded(5).border_1().border_color(color).text_size(11).font_medium()
-    .when(step === "sure", (el) => el.bg(color).text_color("#ffffff")).when(step !== "sure", (el) => el.text_color(color))
-    .when(step === "ask", (el) => el.hover((s) => s.bg(t.selected))).when(step === "wait", (el) => el.opacity(0.4))
-    .tooltip(step === "sure" ? sure : tip)
-    .on_click((_e, cx) => { cx.stop_propagation(); press(cx); })
-    .child(labels[step] ?? labels.ask);
+    .when(picked, (el) => el.bg(color).text_color("#ffffff")).when(!picked, (el) => el.text_color(color).hover((s) => s.bg(`${color}26`)))
+    .tooltip(picked ? sure : tip).on_click((_e, cx) => { cx.stop_propagation(); press(cx); }).child(picked ? labels.sure : labels.ask);
 }
 
 function reread(cx, n, again = false) {
@@ -245,7 +258,7 @@ function notice(view, t, site, n, group, now) {
     .child(h_flex().flex_1().min_w(0).gap(5)
       .child(div().min_w(0).when(Boolean(n.detail), (el) => el.max_w(300)).truncate().child(n.title))
       .when(Boolean(n.detail), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${n.detail}`))))
-    .children(buttons.map((b) => actButton(view, t, n, b)))
+    .children(buttons.length ? [actButtons(view, t, n, buttons)] : [])
     .when(group !== "releases" && !buttons.length, (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
     .child(h_flex().w(hot && n.link ? 44 : 28).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
