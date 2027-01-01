@@ -171,14 +171,14 @@ test("alerts raise a dropped machine and a long-blocked agent once, and seeding 
 
 test("settings keep known choices and fall back to defaults", () => {
   const dir = { listed: "asc", cpu: "desc", load: "desc", name: "asc" };
-  assert.deepEqual(settings(null), { sort: "listed", every: 10, idle: "hide", offline: "show", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
+  assert.deepEqual(settings(null), { sort: "listed", cards: "slim", every: 10, idle: "hide", offline: "show", ec2: "show", cost: "hide", alerts: "on", awsOff: [], dir });
   assert.deepEqual(settings({ sort: "cpu", every: 7, offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work", 3], dir: { cpu: "asc", name: "up" } }),
-    { sort: "cpu", every: 10, idle: "hide", offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
+    { sort: "cpu", cards: "slim", every: 10, idle: "hide", offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
 });
 
 test("addPoint averages into minutes and keeps an hour", () => {
   let h = [];
-  for (const [at, cpu, gpu] of [[0, 10, null], [10000, 30, 6], [59000, 20, null], [60000, 50, 1]]) h = addPoint(h, at, { cpu, gpu, mem: 40 });
+  for (const [at, cpu, gpu] of [[0, 10, null], [10000, 30, 6], [59000, 20, null], [69000, 50, 1]]) h = addPoint(h, at, { cpu, gpu, mem: 40 });
   assert.deepEqual(h, [{ at: 0, n: 3, cpu: 20, gpu: 6, mem: 40 }, { at: 60000, n: 1, cpu: 50, gpu: 1, mem: 40 }]);
   for (let i = 2; i < 100; i++) h = addPoint(h, i * 60000, { cpu: i, gpu: null, mem: 1 });
   assert.deepEqual([h.length, h[0].at], [60, 40 * 60000]);

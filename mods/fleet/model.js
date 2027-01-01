@@ -288,6 +288,7 @@ export const gpuTip = (g) => [g.name, `${Math.round(g.busy)}% busy`, g.total ? `
 export const SETTINGS = [
   { key: "sort", label: "Sort machines", default: "listed", choices: [["listed", "hc order"], ["cpu", "CPU"], ["load", "Load/CPU"], ["name", "Name"]] },
   { key: "dir", label: "Direction", choices: [["desc", "Descending"], ["asc", "Ascending"]] },
+  { key: "cards", label: "Cards", default: "slim", choices: [["slim", "Slim"], ["full", "Full"]] },
   { key: "every", label: "Refresh CPU", default: 10, choices: [[5, "5 s"], [10, "10 s"], [30, "30 s"]] },
   { key: "idle", label: "Idle agents", default: "hide", choices: [["show", "Show"], ["hide", "Hide"]] },
   { key: "offline", label: "Offline machines", default: "show", choices: [["show", "Show"], ["hide", "Hide"]] },
@@ -315,9 +316,9 @@ const POINT_MS = 60000, POINTS = 60;
 const mean = (a, b, n) => (a == null ? b : b == null ? a : a + (b - a) / n);
 
 // A machine's readings { cpu, gpu, mem } over the last hour, averaged into minutes: [{ at, n, ... }].
-export function addPoint(points, at, { cpu, gpu, mem }) {
-  const last = points.at(-1);
-  if (!last || at - last.at >= POINT_MS) return [...points, { at, n: 1, cpu, gpu, mem }].filter((p) => at - p.at < POINT_MS * POINTS);
+export function addPoint(points, now, { cpu, gpu, mem }) {
+  const last = points.at(-1), at = Math.floor(now / POINT_MS) * POINT_MS;
+  if (last?.at !== at) return [...points, { at, n: 1, cpu, gpu, mem }].filter((p) => at - p.at < POINT_MS * POINTS);
   const n = last.n + 1;
   return [...points.slice(0, -1), { at: last.at, n, cpu: mean(last.cpu, cpu, n), gpu: mean(last.gpu, gpu, n), mem: mean(last.mem, mem, n) }];
 }

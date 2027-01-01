@@ -34,14 +34,14 @@ Run it again after pulling. The other scripts below are optional.
 
 ## Fleet
 
-Each machine is a card:
+Each machine is a slim card of two lines: its name, a dot for each agent and its power, then CPU with a bar for each of its last minutes, GPU, memory and disk. A laptop that runs on its battery shows that in place of the green dot. Point at the name for the rest, or click it for the full card, which the **Cards** setting makes the usual one:
 
 - **Header:** a green dot when hc is connected, the name, and its power.
 - **Gauges:** CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the home folder's disk is, all red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The bars start over when Herdr does.
 - **Vitals:** CPU count, and 1-minute load on macOS and Linux. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
 - **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once Fleet has a [price](#power-cost). The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
-- **Agents:** a dot each beside the vitals, red for one that needs you or failed and yellow for one that works. Point at a dot for the agent's name, `task` and `role` labels, last message, time in that state and the `wait-arriba` waits it is in. Click it to go to the agent's tab. Runners started with `hc run` count too.
+- **Agents:** a dot each, red for one that needs you or failed and yellow for one that works. Point at a dot for the agent's name, `task` and `role` labels, last message, time in that state and the `wait-arriba` waits it is in. Click it to go to the agent's tab. Runners started with `hc run` count too.
 - **Programs:** shells running something other than their prompt.
 - **Jobs:** on Linux, `systemd-run --user` units (▸), and anywhere, waits without an agent that will run a command (◷).
 
@@ -54,6 +54,7 @@ The gear opens settings, shared by every copy:
 | Setting | Choices |
 |---|---|
 | Sort machines | hc order, CPU, load per CPU or name, either direction |
+| Cards | slim, or full |
 | Refresh CPU | every 5, 10 or 30 s |
 | Idle agents | show or hide those that are idle or done, hidden by default |
 | Offline machines | show or hide |
@@ -156,7 +157,6 @@ A pull request's row also has buttons for what you can do to it. Each takes a se
 
 - **Approve:** on someone else's open pull request that asks for your review or that you can write to.
 - **Merge:** once GitHub says it can be merged, in the way you last merged there, which the second click names: **Merge?**, **Squash?** or **Rebase?** It doesn't show while any check, required or not, is failing or still running.
-
 - **Approve & merge:** when your approval looks like all that is missing: GitHub waits for a review, and no check is failing or running. If it still can't be merged, your approval stays and the list says why.
 
 All of them act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.

@@ -21,6 +21,7 @@ const cents = (rate) => (rate ? String(Math.round(rate * 1000) / 10) : "");
 const WATTS = "#d8cc96", COST = "#8fc99d"; // soft yellow and green
 const PANE_W = 400;
 const METER_H = 24;
+const SLOTS = { CPU: 58, GPU: 58, MEM: 60, DISK: 56 }; // wide enough for 100%, so that cards line up
 const STATES = { blocked: "needs you", error: "failed" };
 const JOBS_SHOWN = 5;
 const EC2_ROWS_H = 172;
@@ -43,6 +44,7 @@ export default class Fleet extends View {
     this.list = null;
     this.here = "this computer";
     this.width = 0;
+    this.flipped = new Set(); // machines whose card is the other kind than the settings say
     this.round = 0;
     this.tune = false;
     this.mode = props()?.overlay ? "window" : props()?.column ? "column" : "pane";
@@ -257,9 +259,9 @@ export default class Fleet extends View {
     const all = counts(cards.flatMap((m) => m.agents));
     this.waits = placeWaits(cards, LAST);
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
-    const inside = ((this.width || CARD_W) - 20 - 12 * (n - 1)) / n - 22; // a card without its padding
-    this.minutes = Math.max(8, Math.floor(((inside - 30) / 4 + 1) / 4)); // as many bars as fit in a gauge
-    const cols = columns(cards, n, (m) => 5 + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
+    this.inside = ((this.width || CARD_W) - 20 - 12 * (n - 1)) / n - 22; // a card without its padding
+    this.minutes = Math.max(8, Math.floor(((this.inside - 30) / 4 + 1) / 4)); // as many bars as fit in a gauge
+    const cols = columns(cards, n, (m) => (this.slim(m, c) ? 3 : 5 + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length)));
     const cap = capacity(cards, LAST);
     const body = !this.list
       ? div().p(16).text_color(t.dim).child("Reading the machines…")
@@ -487,26 +489,34 @@ export default class Fleet extends View {
     return c.idle === "show" ? m.agents : m.agents.filter((a) => !this.rests(a));
   }
 
+  slim(m, c) { return (c.cards === "slim") !== this.flipped.has(m.name); }
+
   card(t, m, c) {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
+    const slim = this.slim(m, c), agents = this.shown(m, c);
     const work = this.jobs(m.name);
     const foot = [];
     if (m.shells && c.idle === "show") foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
     if (work.length > JOBS_SHOWN) foot.push(`${work.length - JOBS_SHOWN} more jobs`);
-    return v_flex().id(`card-${key}`).relative().gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
+    const card = v_flex().id(`card-${key}`).relative().gap(6).p(10).rounded(8).border_1().border_color(t.border).bg(t.background)
       .when(up && LOW.has(m.name), (el) => el.child(glow(t.blocked, 8, pulses(m.name))))
       .child(h_flex().gap(8).items_center()
-        .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
-        .child(div().font_semibold().truncate().child(m.name ?? this.here))
+        .child(h_flex().id(`name-${key}`).min_w(0).gap(8).items_center().cursor_pointer().tooltip(slim ? this.details(s, up, c, m, work) : "Show less")
+          .on_click((_e, cx) => { if (!this.flipped.delete(m.name)) this.flipped.add(m.name); cx.notify(); })
+          .child(slim && up && s?.battery?.state === "on battery" ? this.battery(t, s.battery, key, true) : div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
+          .child(div().font_semibold().truncate().child(m.name ?? this.here)))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
+        .when(slim, (el) => el.child(this.dots(t, agents)))
         .child(div().flex_1())
-        .children(this.power(t, m, key)))
+        .children(this.power(t, m, key)));
+    if (slim) return card.child(s?.busy == null || s.error ? div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)) : this.line(t, m, s, key));
+    return card
       .child(this.gauges(t, m, s, key))
       .child(h_flex().gap(8).items_center().text_size(11)
         .child(div().flex_1().min_w(0).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
-        .child(this.dots(t, this.shown(m, c)))
+        .child(this.dots(t, agents))
         .when(s?.battery != null, (el) => el.child(this.battery(t, s.battery, key))))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(m.programs.map((p) => this.programRow(t, p)))
@@ -536,16 +546,15 @@ export default class Fleet extends View {
       .when(Boolean(p), (el) => el.child(div().text_color(COST).child(`${dollars(p.cost)}/mo`)))];
   }
 
-  battery(t, b, key) {
-    const color = lowBattery(b) ? t.blocked : b.state === "charging" ? t.ansi2 : t.muted;
+  battery(t, b, key, icon = false) {
+    const color = lowBattery(b) ? t.blocked : icon || b.state === "charging" ? t.ansi2 : t.muted;
     const left = Math.round(b.left);
     return h_flex().id(`battery-${key}`).flex_none().gap(5).items_center().tooltip(`Battery: ${left}% left, ${b.state}. Red from 20% when not plugged in.`)
       .child(h_flex().flex_none().gap(1).items_center()
         .child(div().w(20).h(10).p(1).rounded(3).border_1().border_color(color)
           .child(div().h(6).w(Math.max(1, Math.round((left / 100) * 16))).rounded(1).bg(color)))
         .child(div().w(2).h(4).rounded(1).bg(color)))
-      .child(div().font_semibold().text_color(lowBattery(b) ? t.blocked : t.foreground).child(pct(b.left)))
-      .child(div().text_color(t.dim).child(b.state));
+      .when(!icon, (el) => el.child(div().font_semibold().text_color(lowBattery(b) ? t.blocked : t.foreground).child(pct(b.left))).child(div().text_color(t.dim).child(b.state)));
   }
 
   // Each program's share of the whole machine, so they add up to at most 100%.
@@ -581,6 +590,29 @@ export default class Fleet extends View {
       .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
+  // A slim card's readings: CPU with a bar for each of its last minutes, then the other numbers.
+  line(t, m, s, key) {
+    const item = (name, value) => h_flex().w(SLOTS[name]).flex_none().gap(4).items_center().when(name === "DISK", (el) => el.justify_end())
+      .child(div().text_size(10.5).text_color(t.dim).child(name))
+      .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value)));
+    const count = Math.max(6, Math.floor((this.inside - Object.values(SLOTS).reduce((a, b) => a + b) - 6) / 4));
+    return h_flex().id(`line-${key}`).h(16).items_center()
+      .child(item("CPU", s.busy)).child(this.bars(t, HISTORY.get(m.name) ?? [], "cpu", t.accent, count, 16)).child(div().flex_1())
+      .child(item("GPU", s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null)).child(item("MEM", s.mem)).child(item("DISK", s.disk?.used));
+  }
+
+  bars(t, points, key, color, count, height) {
+    return h_flex().h(height).flex_none().gap(1).items_end().bg(t.raised)
+      .children(chartBars(points, key, count).map((v) => div().w(3).flex_none().h(v == null ? 0 : Math.max(1, Math.round((v / 100) * height))).bg(v >= 90 ? t.blocked : color)));
+  }
+
+  // What a slim card leaves out.
+  details(s, up, c, m, work) {
+    const gone = [this.vitals(s, up, c), s?.disk && diskFree(s.disk), s?.battery && `battery ${pct(s.battery.left)}, ${s.battery.state}`,
+      this.top(s).length && this.top(s).map((p) => `${p.name} ${p.share}%`).join(", "), (m.programs.length || work.length) && [m.programs.length && `${m.programs.length} programs`, work.length && `${work.length} jobs`].filter(Boolean).join(", ")];
+    return [...gone.filter(Boolean), "Click for the full card"].join("\n");
+  }
+
   // CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the disk is.
   gauges(t, m, s, key) {
     const points = HISTORY.get(m.name) ?? [], gpus = s?.gpus ?? [];
@@ -590,8 +622,7 @@ export default class Fleet extends View {
       .child(h_flex().h(15).gap(4).items_center().child(div().text_size(10.5).text_color(t.dim).child(name))
         .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value))))
       .children(value == null ? [] : [body()]);
-    const chart = (name, color) => () => h_flex().h(METER_H).gap(1).items_end().justify_end().overflow_hidden().bg(t.raised)
-      .children(chartBars(points, name, this.minutes).map((v) => div().w(3).flex_none().h(v == null ? 0 : height(v)).bg(v >= 90 ? t.blocked : color)));
+    const chart = (name, color) => () => this.bars(t, points, name, color, this.minutes, METER_H);
     return h_flex().items_start().gap(10).children([
       gauge("CPU", s?.busy, `CPU use, a bar for each minute, red from 90%${full ? `\n${full} of ${s.cpus} CPUs are at 90% or more now` : ""}`, chart("cpu", t.accent)),
       gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpus.length ? gpus.map(gpuTip).join("\n") : "No GPU that can be read", chart("gpu", t.ansi5)),
@@ -607,7 +638,7 @@ export default class Fleet extends View {
     return h_flex().flex_none().children(agents.map((a) => {
       const waits = this.waits.agents.get(a.address) ?? [], color = a.status === "blocked" || a.status === "error" ? t.blocked : t.working;
       const rest = this.rests(a);
-      return h_flex().id(`a-${a.address}`).w(13).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
+      return h_flex().id(`a-${a.address}`).w(11).h(16).justify_center().items_center().cursor_pointer().on_click(() => this.go(a))
         .tooltip([[a.label, a.task, a.role].filter(Boolean).join(" · "), [STATES[a.status] ?? a.status, a.since ? age(a.since) : null, a.msg].filter(Boolean).join(" · "),
           ...waits.map((w) => `waiting for ${waitLabel(w)}, ${waitProgress(w).text}`)].join("\n"))
         .child(div().size(8).rounded(4).when(rest, (el) => el.border_1().border_color(t.dim)).when(!rest, (el) => el.bg(color)));
