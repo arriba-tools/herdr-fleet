@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, addPoint, chartLine, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -176,20 +176,18 @@ test("settings keep known choices and fall back to defaults", () => {
     { sort: "cpu", every: 10, idle: "hide", offline: "hide", ec2: "hide", cost: "show", alerts: "off", awsOff: ["work"], dir: { ...dir, cpu: "asc" } });
 });
 
-test("addPoint averages into half minutes and keeps half an hour", () => {
+test("addPoint averages into minutes and keeps an hour", () => {
   let h = [];
-  for (const [at, cpu, gpu] of [[0, 10, null], [10000, 30, 6], [29000, 20, null], [30000, 50, 1]]) h = addPoint(h, at, { cpu, gpu, mem: 40 });
-  assert.deepEqual(h, [{ at: 0, n: 3, cpu: 20, gpu: 6, mem: 40 }, { at: 30000, n: 1, cpu: 50, gpu: 1, mem: 40 }]);
-  for (let i = 2; i < 100; i++) h = addPoint(h, i * 30000, { cpu: i, gpu: null, mem: 1 });
-  assert.deepEqual([h.length, h[0].at], [60, 40 * 30000]);
+  for (const [at, cpu, gpu] of [[0, 10, null], [10000, 30, 6], [59000, 20, null], [60000, 50, 1]]) h = addPoint(h, at, { cpu, gpu, mem: 40 });
+  assert.deepEqual(h, [{ at: 0, n: 3, cpu: 20, gpu: 6, mem: 40 }, { at: 60000, n: 1, cpu: 50, gpu: 1, mem: 40 }]);
+  for (let i = 2; i < 100; i++) h = addPoint(h, i * 60000, { cpu: i, gpu: null, mem: 1 });
+  assert.deepEqual([h.length, h[0].at], [60, 40 * 60000]);
 });
 
-test("chartLine ends at the right, starts where the history does and skips what is missing", () => {
-  const h = [{ at: 0, cpu: 0 }, { at: 30000, cpu: 100, gpu: 50 }];
-  const round = (line) => line.map((p) => p.map(Math.round));
-  assert.deepEqual(round(chartLine(h, "cpu")), [[97, 98], [98, 98], [100, 4]]);
-  assert.deepEqual(round(chartLine(h, "gpu")), [[98, 51], [100, 51]]);
-  assert.deepEqual([chartLine(h, "mem"), chartLine([], "cpu")], [[], []]);
+test("chartBars puts each minute in its place, with the newest at the end", () => {
+  const h = [{ at: 0, cpu: 5 }, { at: 180000, cpu: 0, gpu: 50 }, { at: 241000, cpu: 100 }];
+  assert.deepEqual(chartBars(h, "cpu", 6), [null, 5, null, null, 0, 100]);
+  assert.deepEqual([chartBars(h, "cpu", 2), chartBars(h, "gpu", 3), chartBars([], "cpu", 2)], [[0, 100], [null, 50, null], [null, null]]);
 });
 
 test("busyness averages the last three samples to 5% and gives load per CPU", () => {

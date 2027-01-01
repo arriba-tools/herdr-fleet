@@ -1,7 +1,7 @@
-import { View, div, svg, PathBuilder } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { InputState, Input, v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, chartLine, HISTORY_MINUTES, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, SAMPLES, sample } from "./cpu.js";
 import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
@@ -20,7 +20,7 @@ const CARD_W = 340;
 const cents = (rate) => (rate ? String(Math.round(rate * 1000) / 10) : "");
 const WATTS = "#d8cc96", COST = "#8fc99d"; // soft yellow and green
 const PANE_W = 400;
-const CHART_H = 22;
+const METER_H = 24;
 const STATES = { blocked: "needs you", error: "failed" };
 const JOBS_SHOWN = 5;
 const EC2_ROWS_H = 172;
@@ -30,7 +30,6 @@ const EC2_CONSOLE = "https://console.aws.amazon.com/ec2/home#Instances:";
 const stop = (_e, cx) => cx.stop_propagation();
 const open = (url) => exec("open", [url]).catch(() => {});
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
-const faint = (c) => String(c).slice(0, 7) + "47";
 const since = (at, now) => (now - at < 60000 ? "just now" : `${age(at, now)} ago`);
 const conf = () => settings(shared("fleet.settings"));
 const pulses = (machine) => Date.now() - LOW.get(machine) < PULSE_MS;
@@ -258,6 +257,8 @@ export default class Fleet extends View {
     const all = counts(cards.flatMap((m) => m.agents));
     this.waits = placeWaits(cards, LAST);
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
+    const inside = ((this.width || CARD_W) - 20 - 12 * (n - 1)) / n - 22; // a card without its padding
+    this.minutes = Math.max(8, Math.floor(((inside - 30) / 4 + 1) / 4)); // as many bars as fit in a gauge
     const cols = columns(cards, n, (m) => 5 + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
     const cap = capacity(cards, LAST);
     const body = !this.list
@@ -518,7 +519,6 @@ export default class Fleet extends View {
     if (s.error && !s.cores) return `CPU: ${s.error}`;
     const parts = [`${s.cpus} CPUs`];
     if (s.load != null) parts.push(`load ${s.load.toFixed(1)}`);
-    if (s.disk) parts.push(diskFree(s.disk));
     const secs = Math.round((Date.now() - s.at) / 1000);
     if (secs > 2 * c.every) parts.push(secs < 60 ? `${secs} s ago` : `${age(s.at)} ago`);
     return parts.join(" · ");
@@ -581,29 +581,24 @@ export default class Fleet extends View {
       .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
-  // CPU, GPU, memory and disk, each with its number over its recent use; the disk barely moves, so it is level.
+  // CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the disk is.
   gauges(t, m, s, key) {
-    const points = HISTORY.get(m.name) ?? [], gpus = s?.gpus ?? [], over = `over the last ${HISTORY_MINUTES} minutes`;
+    const points = HISTORY.get(m.name) ?? [], gpus = s?.gpus ?? [];
     const full = (s?.cores ?? []).filter((c) => c.busy >= 90).length;
-    const gauge = (name, value, color, line, tip) => v_flex().id(`${name}-${key}`).flex_1().min_w(0).gap(3).tooltip(tip)
-      .child(h_flex().h(15).items_center().justify_between().child(div().text_size(10.5).text_color(t.dim).child(name))
+    const height = (v) => Math.max(1, Math.round((v / 100) * METER_H));
+    const gauge = (name, value, tip, body) => v_flex().id(`${name}-${key}`).flex_1().min_w(0).gap(4).tooltip(tip)
+      .child(h_flex().h(15).gap(4).items_center().child(div().text_size(10.5).text_color(t.dim).child(name))
         .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value))))
-      .child(this.chart(t, line, color));
-    return h_flex().gap(8).children([
-      gauge("CPU", s?.busy, t.accent, chartLine(points, "cpu"), `CPU use ${over}${full ? `; ${full} of ${s.cpus} CPUs are at 90% or more now` : ""}`),
-      gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, t.ansi5, gpus.length ? chartLine(points, "gpu") : [], gpus.length ? gpus.map(gpuTip).join("\n") : "No GPU that can be read"),
-      gauge("MEM", s?.mem, t.ansi6, chartLine(points, "mem"), `Memory in use ${over}`),
-      gauge("DISK", s?.disk?.used, t.ansi3, s?.disk ? [[0, 98 - s.disk.used * 0.94], [100, 98 - s.disk.used * 0.94]] : [], s?.disk ? diskTip(s.disk) : "No disk reading"),
-    ]);
-  }
-
-  chart(t, line, color) {
-    const at = ([x, y]) => [`${x.toFixed(1)}%`, `${y.toFixed(1)}%`];
-    const layer = (path, paint) => globalThis.window.paint_path(path.build(), paint).absolute().top(0).left(0).size_full();
-    const draw = (path, points) => points.reduce((p, point) => p.line_to(...at(point)), path);
-    return div().relative().w_full().h(CHART_H).rounded(3).overflow_hidden().bg(t.raised).children(!line.length ? [] : [
-      layer(draw(PathBuilder.fill().move_to(...at([line[0][0], 100])), [...line, [line.at(-1)[0], 100]]).close(), faint(color)),
-      layer(draw(PathBuilder.stroke(1.4).move_to(...at(line[0])), line.slice(1)), color),
+      .children(value == null ? [] : [body()]);
+    const chart = (name, color) => () => h_flex().h(METER_H).gap(1).items_end().justify_end().overflow_hidden().bg(t.raised)
+      .children(chartBars(points, name, this.minutes).map((v) => div().w(3).flex_none().h(v == null ? 0 : height(v)).bg(v >= 90 ? t.blocked : color)));
+    return h_flex().items_start().gap(10).children([
+      gauge("CPU", s?.busy, `CPU use, a bar for each minute, red from 90%${full ? `\n${full} of ${s.cpus} CPUs are at 90% or more now` : ""}`, chart("cpu", t.accent)),
+      gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpus.length ? gpus.map(gpuTip).join("\n") : "No GPU that can be read", chart("gpu", t.ansi5)),
+      gauge("MEM", s?.mem, "Memory in use, a bar for each minute, red from 90%", chart("mem", t.ansi6)),
+      gauge("DISK", s?.disk?.used, s?.disk ? diskTip(s.disk) : "No disk reading", () => h_flex().h(METER_H).gap(6).items_center()
+        .child(div().w(8).h(METER_H).flex_none().flex().items_end().bg(t.raised).child(div().w_full().h(height(s.disk.used)).bg(s.disk.used >= 90 ? t.blocked : t.ansi3)))
+        .child(v_flex().min_w(0).text_size(10.5).line_height("12px").text_color(t.dim).child(div().truncate().child(diskFree(s.disk).replace(/ free$/, ""))).child("free"))),
     ]);
   }
 

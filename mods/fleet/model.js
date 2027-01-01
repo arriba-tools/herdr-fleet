@@ -311,11 +311,10 @@ export function settings(saved) {
   return out;
 }
 
-const POINT_MS = 30000, POINTS = 60;
-export const HISTORY_MINUTES = (POINT_MS * POINTS) / 60000;
+const POINT_MS = 60000, POINTS = 60;
 const mean = (a, b, n) => (a == null ? b : b == null ? a : a + (b - a) / n);
 
-// A machine's readings { cpu, gpu, mem } over that time, averaged into half minutes: [{ at, n, ... }].
+// A machine's readings { cpu, gpu, mem } over the last hour, averaged into minutes: [{ at, n, ... }].
 export function addPoint(points, at, { cpu, gpu, mem }) {
   const last = points.at(-1);
   if (!last || at - last.at >= POINT_MS) return [...points, { at, n: 1, cpu, gpu, mem }].filter((p) => at - p.at < POINT_MS * POINTS);
@@ -323,11 +322,14 @@ export function addPoint(points, at, { cpu, gpu, mem }) {
   return [...points.slice(0, -1), { at: last.at, n, cpu: mean(last.cpu, cpu, n), gpu: mean(last.gpu, gpu, n), mem: mean(last.mem, mem, n) }];
 }
 
-// One reading over time as a line, in percent of a chart's width and from its top, the newest at the right.
-export function chartLine(points, key) {
-  const end = points.at(-1)?.at, step = 100 / (POINTS - 1);
-  const line = points.filter((p) => p[key] != null).map((p) => [Math.max(0, 100 - ((end - p.at) / POINT_MS) * step), 98 - Math.min(100, p[key]) * 0.94]);
-  return line.length ? [[Math.max(0, line[0][0] - step), line[0][1]], ...line] : [];
+// One reading's last `count` minutes, the newest at the end; null where there is none.
+export function chartBars(points, key, count) {
+  const bars = Array(count).fill(null), end = points.at(-1)?.at;
+  for (const p of points) {
+    const back = Math.round((end - p.at) / POINT_MS);
+    if (back < count && p[key] != null) bars[count - 1 - back] = p[key];
+  }
+  return bars;
 }
 
 // Coarse on purpose, so machines that are about as busy don't keep swapping places.

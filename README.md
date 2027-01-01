@@ -37,8 +37,8 @@ Run it again after pulling. The other scripts below are optional.
 Each machine is a card:
 
 - **Header:** a green dot when hc is connected, the name, and its power.
-- **Gauges:** CPU, GPU, memory and the home folder's disk, each number over a chart of the last 30 minutes, red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The charts start over when Herdr does.
-- **Vitals:** CPU count, 1-minute load on macOS and Linux, and free space on the home folder's disk. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
+- **Gauges:** CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the home folder's disk is, all red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The bars start over when Herdr does.
+- **Vitals:** CPU count, and 1-minute load on macOS and Linux. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
 - **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once Fleet has a [price](#power-cost). The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).
 - **Agents:** a dot each beside the vitals, red for one that needs you or failed and yellow for one that works. Point at a dot for the agent's name, `task` and `role` labels, last message, time in that state and the `wait-arriba` waits it is in. Click it to go to the agent's tab. Runners started with `hc run` count too.
