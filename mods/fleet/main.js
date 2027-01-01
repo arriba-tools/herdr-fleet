@@ -21,7 +21,7 @@ const cents = (rate) => (rate ? String(Math.round(rate * 1000) / 10) : "");
 const WATTS = "#d8cc96", COST = "#8fc99d"; // soft yellow and green
 const PANE_W = 400;
 const METER_H = 24;
-const SLOTS = { CPU: 58, GPU: 58, MEM: 60, DISK: 56 }; // wide enough for 100%, so that cards line up
+const SLOTS = { GPU: 58, MEM: 60, DISK: 56 }; // wide enough for 100%, so that cards line up
 const STATES = { blocked: "needs you", error: "failed" };
 const JOBS_SHOWN = 5;
 const EC2_ROWS_H = 172;
@@ -495,7 +495,7 @@ export default class Fleet extends View {
     const key = m.name ?? "";
     const s = LAST.get(m.name);
     const up = m.state === "connected";
-    const slim = this.slim(m, c), agents = this.shown(m, c);
+    const slim = this.slim(m, c), agents = this.shown(m, c), reads = up && s?.busy != null && !s.error;
     const work = this.jobs(m.name);
     const foot = [];
     if (m.shells && c.idle === "show") foot.push(`${m.shells} shell${m.shells === 1 ? "" : "s"}`);
@@ -505,13 +505,13 @@ export default class Fleet extends View {
       .child(h_flex().gap(8).items_center()
         .child(h_flex().id(`name-${key}`).min_w(0).gap(8).items_center().cursor_pointer().tooltip(slim ? this.details(s, up, c, m, work) : "Show less")
           .on_click((_e, cx) => { if (!this.flipped.delete(m.name)) this.flipped.add(m.name); cx.notify(); })
-          .child(slim && up && s?.battery?.state === "on battery" ? this.battery(t, s.battery, key, true) : div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
+          .child(div().size(8).rounded(4).flex_none().bg(up ? t.ansi2 : t.blocked))
           .child(div().font_semibold().truncate().child(m.name ?? this.here)))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .when(slim, (el) => el.child(this.dots(t, agents)))
         .child(div().flex_1())
-        .children(this.power(t, m, key)));
-    if (slim) return card.child(s?.busy == null || s.error ? div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)) : this.line(t, m, s, key));
+        .children(!slim ? this.power(t, m, key) : reads ? [this.cpuNow(t, m, s)] : []));
+    if (slim) return card.child(reads ? this.line(t, m, s, key) : div().text_size(11).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)));
     return card
       .child(this.gauges(t, m, s, key))
       .child(h_flex().gap(8).items_center().text_size(11)
@@ -590,15 +590,21 @@ export default class Fleet extends View {
       .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
-  // A slim card's readings: CPU with a bar for each of its last minutes, then the other numbers.
+  // A slim card's top right: CPU use, after a bar for each of its last minutes.
+  cpuNow(t, m, s) {
+    const count = Math.max(6, Math.floor((this.inside - 236) / 4)); // beside a name and five dots
+    return h_flex().flex_none().gap(6).items_center().child(this.bars(t, HISTORY.get(m.name) ?? [], "cpu", t.accent, count, 16))
+      .child(h_flex().w(34).flex_none().justify_end().font_semibold().text_size(13).text_color(Math.round(s.busy) >= 90 ? t.blocked : t.foreground).child(pct(s.busy)));
+  }
+
+  // Its second line: the power, then the other numbers.
   line(t, m, s, key) {
     const item = (name, value) => h_flex().w(SLOTS[name]).flex_none().gap(4).items_center().when(name === "DISK", (el) => el.justify_end())
       .child(div().text_size(10.5).text_color(t.dim).child(name))
       .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value)));
-    const count = Math.max(6, Math.floor((this.inside - Object.values(SLOTS).reduce((a, b) => a + b) - 6) / 4));
-    return h_flex().id(`line-${key}`).h(16).items_center()
-      .child(item("CPU", s.busy)).child(this.bars(t, HISTORY.get(m.name) ?? [], "cpu", t.accent, count, 16)).child(div().flex_1())
-      .child(item("GPU", s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null)).child(item("MEM", s.mem)).child(item("DISK", s.disk?.used));
+    return h_flex().id(`line-${key}`).h(16).gap(8).items_center().children(this.power(t, m, key))
+      .when(s.battery?.state === "on battery", (el) => el.child(this.battery(t, s.battery, key, true))).child(div().flex_1())
+      .child(h_flex().flex_none().child(item("GPU", s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null)).child(item("MEM", s.mem)).child(item("DISK", s.disk?.used)));
   }
 
   bars(t, points, key, color, count, height) {
