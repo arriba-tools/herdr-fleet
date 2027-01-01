@@ -472,9 +472,26 @@ export function parseInstances(stdout, profile) {
   return j.filter((i) => i?.id).map((i) => {
     const stopped = i.reason?.match(/\((\S+) (\S+) GMT\)/);
     const since = Date.parse(i.state !== "stopped" ? i.since : stopped ? `${stopped[1]}T${stopped[2]}Z` : "");
-    return { id: i.id, name: i.name || i.id, type: i.type, state: i.state, zone: i.zone, spot: i.life === "spot", profile, since: since || null };
+    return { id: i.id, name: i.name || i.id, type: i.type, state: i.state, zone: i.zone, spot: i.life === "spot", op: i.op ?? null, tenancy: i.tenancy ?? null, profile, since: since || null };
   });
 }
+
+export const regionOf = (zone) => String(zone ?? "").match(/^[a-z]+(?:-[a-z]+)+-\d+/)?.[0] ?? "";
+
+// What tells one hourly price from another: the region, or the zone for spot, the type, the operating system and the tenancy.
+export const priceKey = (i) => [i.spot ? `spot ${i.zone}` : regionOf(i.zone), i.type, i.op, i.tenancy].join(" ");
+
+// Dollars an hour from AWS's price list, whose entries are JSON in text; null without one.
+export function parsePrice(stdout) {
+  try {
+    const terms = JSON.parse(stdout).flatMap((text) => Object.values(JSON.parse(text).terms?.OnDemand ?? {}));
+    const hour = terms.flatMap((term) => Object.values(term.priceDimensions)).find((d) => d.unit === "Hrs" && Number(d.pricePerUnit?.USD) > 0);
+    return hour ? Number(hour.pricePerUnit.USD) : null;
+  } catch { return null; }
+}
+
+// What a running instance has cost since its launch. AWS bills by the second, and a minute at least.
+export const runningCost = (i, rate, now) => (rate && i.since && i.state === "running" ? (Math.max(60000, now - i.since) / 3600000) * rate : null);
 
 // Every profile's instances once each, stopped ones last; two profiles can share an account.
 export function instanceRows(profiles) {

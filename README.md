@@ -75,7 +75,7 @@ Set the price in Fleet's settings: a ZIP code fills in the average that its util
 
 ### EC2
 
-At the bottom of Fleet, the EC2 instances of every AWS CLI profile, each in its profile's configured region: name, type and time since launch, or since it stopped. A filled dot is running, an amber one starting or stopping, a hollow one stopped. **hide 3 stopped** beside the heading hides the stopped ones. Click **EC2** to open the AWS console.
+At the bottom of Fleet, the EC2 instances of every AWS CLI profile, each in its profile's configured region: name, type, about what a running one has cost since its launch, and the time since then or since it stopped. The cost takes AWS's hourly price, or the current one for spot, and leaves out disks, addresses and traffic. A filled dot is running, an amber one starting or stopping, a hollow one stopped. **hide 3 stopped** beside the heading hides the stopped ones. Click **EC2** to open the AWS console.
 
 With more than one profile, click its name beside the heading to leave it out or bring it back. One left out isn't read.
 
@@ -193,6 +193,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | requests to OpenRouter for the balance of each account in `fleet-credits.json` | every 10 min |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
+| `aws pricing get-products`, or `aws ec2 describe-spot-price-history` for spot, both free | every 6 h for each type that runs |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
 | a Python script counting tokens on each machine | every 5 min |
 | `gh api graphql` for the pull requests and issues an agent links to | when its list opens, at most once a minute each |

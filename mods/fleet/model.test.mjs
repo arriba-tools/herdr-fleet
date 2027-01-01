@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -333,6 +333,19 @@ test("parseInstances dates a stopped instance from its reason and names an untag
   ]);
   assert.deepEqual(parseInstances("[]", "work"), []);
   assert.equal(parseInstances("aws: [ERROR]: no", "work"), null);
+});
+
+test("parsePrice finds the hourly price, and runningCost applies it since the launch", () => {
+  const entry = (unit, usd) => JSON.stringify({ terms: { OnDemand: { a: { priceDimensions: { b: { unit, pricePerUnit: { USD: usd } } } } } } });
+  assert.equal(parsePrice(JSON.stringify([entry("Hrs", "0.0000000000"), entry("Quantity", "9"), entry("Hrs", "0.1595200000")])), 0.15952);
+  assert.deepEqual(["[]", "null", "aws: no", undefined].map(parsePrice), [null, null, null, null]);
+  const i = { state: "running", since: 1, type: "c8g.xlarge", zone: "us-east-1d", op: "RunInstances", tenancy: "default", spot: false };
+  assert.equal(runningCost(i, 0.16, 1 + 90 * 60000), 0.24);
+  assert.equal(runningCost(i, 0.6, 5000), 0.01, "a minute at least");
+  assert.deepEqual([runningCost({ ...i, state: "stopped" }, 1, 1e9), runningCost(i, null, 1e9)], [null, null]);
+  assert.equal(priceKey(i), priceKey({ ...i, zone: "us-east-1a" }));
+  assert.notEqual(priceKey({ ...i, spot: true }), priceKey({ ...i, spot: true, zone: "us-east-1a" }));
+  assert.deepEqual([regionOf("us-gov-west-1b"), regionOf(null)], ["us-gov-west-1", ""]);
 });
 
 test("instanceRows lists each instance once, stopped ones last", () => {

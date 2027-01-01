@@ -1,11 +1,12 @@
 import { View, div, svg } from "gpui-kit";
 import { InputState, Input, v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, costTotals, monthName, gpuTip, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
+import { fleet, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, runningCost, costTotals, monthName, gpuTip, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, SAMPLES, sample } from "./cpu.js";
 import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
+import { hourly } from "./prices.js";
 import { GITHUB, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
 import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
@@ -361,11 +362,15 @@ export default class Fleet extends View {
     const row = (i) => {
       const off = i.state === "stopped";
       const time = age(i.since, now);
+      const rate = hourly(i), cost = runningCost(i, rate, now);
+      const about = [i.id, i.zone, i.profile, i.state, i.since && `${off ? "stopped" : "launched"} ${since(i.since, now)}`].filter(Boolean).join(" · ");
+      const spent = cost != null && `About $${cost.toFixed(2)} since its launch, at $${rate.toFixed(3)} an hour or $${(rate * 24).toFixed(2)} a day\nDisks, addresses and traffic cost extra`;
       return h_flex().id(`ec2-${i.id}`).h(18).flex_none().gap(8).items_center()
-        .tooltip([i.id, i.zone, i.profile, i.state, i.since && `${off ? "stopped" : "launched"} ${since(i.since, now)}`].filter(Boolean).join(" · "))
+        .tooltip([about, spent].filter(Boolean).join("\n"))
         .child(this.dot(t, off ? null : i.state === "running" ? t.done : t.working))
         .child(div().flex_1().min_w(0).max_w(320).truncate().text_color(off ? t.muted : t.foreground).child(i.name))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(i.spot ? `${i.type} spot` : i.type))
+        .when(cost != null, (el) => el.child(div().flex_none().text_size(11).text_color(COST).child(dollars(cost))))
         .child(div().min_w(30).flex_none().text_right().text_size(11).text_color(t.dim).child(off || i.state === "running" ? time : i.state));
     };
     const shown = all.filter((i) => i.state !== "stopped" || c.ec2 !== "hide");

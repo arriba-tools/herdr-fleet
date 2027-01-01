@@ -1,5 +1,6 @@
 import { exec, shared, setShared } from "herdr";
 import { parseInstances, parseCost, awsError } from "./model.js";
+import { readPrices } from "./prices.js";
 
 export const EC2_EVERY = 5 * 60000;
 export const COST_EVERY = 6 * 3600000;
@@ -7,7 +8,7 @@ export const EC2 = { names: null, read: new Map() }; // name → {name, list, at
 let started = 0;
 let costing = false;
 
-const QUERY = "Reservations[].Instances[].{id:InstanceId,type:InstanceType,state:State.Name,since:LaunchTime,reason:StateTransitionReason,zone:Placement.AvailabilityZone,life:InstanceLifecycle,name:Tags[?Key=='Name']|[0].Value}";
+const QUERY = "Reservations[].Instances[].{id:InstanceId,type:InstanceType,state:State.Name,since:LaunchTime,reason:StateTransitionReason,zone:Placement.AvailabilityZone,life:InstanceLifecycle,op:UsageOperation,tenancy:Placement.Tenancy,name:Tags[?Key=='Name']|[0].Value}";
 const STATES = "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down";
 
 export const profile = (name) => EC2.read.get(name) ?? { name, list: [], at: 0 };
@@ -29,6 +30,7 @@ export async function readInstances(off, force = false) {
       const list = r.code === 0 ? parseInstances(r.stdout, name) : null;
       if (list) EC2.read.set(name, { name, list, at: Date.now() });
       else failed(r.stderr || r.stdout);
+      if (list) await readPrices(list, name);
     } catch (e) { failed(String(e?.message ?? e)); }
   }));
   return true;
