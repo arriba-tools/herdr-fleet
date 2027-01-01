@@ -2,7 +2,7 @@ import { div, svg } from "gpui-kit";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared, window } from "herdr";
 import { AGENTS, agentList, dismissAgents } from "./agents.js";
-import { GITHUB, act, markAllRead, refresh } from "./github.js";
+import { GITHUB, act, markAllRead, refresh, toAsk } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
 import { later } from "./later.js";
 import { MATTERMOST, markChannelsRead } from "./mattermost.js";
@@ -18,7 +18,7 @@ const LIST_SHARE = 0.75; // of the bar's width
 const REST_MS = 200;
 const LEAVE_MS = 300;
 const JIRA_BLUE = "#2684FF", MATTERMOST_BLUE = "#5d89ea";
-const GREEN = "#3fb950", RED = "#f85149", PURPLE = "#a371f7"; // as GitHub colors them
+const GREEN = "#3fb950", RED = "#f85149", PURPLE = "#a371f7", BLUE = "#58a6ff"; // as GitHub colors them
 const STATES = { open: GREEN, merged: PURPLE, closed: RED };
 const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release", CheckSuite: "checks", Discussion: "discussion", Jira: "jira", Mattermost: "mattermost" };
 
@@ -185,7 +185,7 @@ function acts(n) {
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 // What is being done to a pull request, such as "Merging…", then that it is done.
 function progress({ step, now }, what = "") {
-  const color = now.startsWith("Approv") ? GREEN : PURPLE;
+  const color = now.startsWith("Approv") ? GREEN : now.startsWith("Merg") ? PURPLE : BLUE;
   return h_flex().h(20).px(8).gap(6).flex_none().items_center().rounded(5).bg(`${color}2e`).text_color(color).text_size(11.5).font_medium()
     .child(step === "busy" ? div().w(10).frames(SPIN, 90) : div().w(10).child("✓")).child(`${now}${what}${step === "busy" ? "…" : ""}`);
 }
@@ -197,19 +197,30 @@ function actButtons(view, t, n, buttons) {
   const doing = GITHUB.acting.get(n.id), width = buttons.reduce((sum, b) => sum + b.width + GAP, -GAP);
   const picked = view.sure?.id === n.id ? buttons.find((b) => b.kind === view.sure.kind && b.head === view.sure.head) : null;
   return h_flex().id(`acts-${n.id}`).w(doing ? Math.max(width, PROGRESS_W) : width).flex_none().gap(GAP).justify_end().on_click((_e, cx) => cx.stop_propagation())
-    .children(doing ? [progress(doing)] : buttons.map((b) => (picked && b !== picked ? div().w(b.width).flex_none() : actButton(view, n, b, b === picked))));
+    .children(doing ? [progress(doing)] : buttons.map((b) => (picked && b !== picked ? div().w(b.width).flex_none() : actButton(view, n, b, b === picked, buttons))));
+}
+
+// Behind the row's three dots, which count as the first click.
+function moreActs(n) {
+  const name = `${place(n)} ${number(n)}`;
+  const all = {
+    rabbit: { width: 104, label: "Ask CodeRabbit", tip: `Ask CodeRabbit to review what changed in ${name} since its last review, in a comment from you` },
+    rebase: { width: 64, label: "Rebase", tip: `Ask Dependabot to rebase ${name}, in a comment from you` },
+    rerun: { width: 124, label: "Re-run failed checks", tip: `Run the failed checks of ${name} again` },
+  };
+  return toAsk(n).map((kind) => ({ kind, head: n.head, color: BLUE, width: all[kind].width, labels: { ask: all[kind].label }, tip: all[kind].tip, once: true }));
 }
 
 // Takes a second click to act. A double click doesn't count as one.
-function actButton(view, n, { kind, head, method, color, width, labels, tip, sure }, picked) {
+function actButton(view, n, { kind, head, method, color, width, labels, tip, sure, once }, picked, buttons) {
   const press = (cx) => {
-    if (!picked) {
+    if (!picked && !once) {
       const asked = view.sure = { id: n.id, kind, head, at: Date.now() };
       GITHUB.declined = null;
       cx.timer.after(SURE_MS, (cx) => { if (view.sure === asked) { view.sure = null; cx.notify(); } });
-    } else if (Date.now() - view.sure.at > DOUBLE_MS) {
-      view.sure = null;
-      view.doing = { ...view.doing, [n.id]: acts(n) }; // the same place until it is done
+    } else if (once || Date.now() - view.sure.at > DOUBLE_MS) {
+      view.sure = view.more = null;
+      view.doing = { ...view.doing, [n.id]: buttons }; // the same place until it is done
       act(n, kind, head, method);
     }
     cx.notify();
@@ -227,7 +238,7 @@ function reread(cx, n, again = false) {
   });
 }
 
-const icon = (t, id, src, tip, act) => h_flex().id(id).size(20).flex_none().items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
+const icon = (t, id, src, tip, act, on = false) => h_flex().id(id).when(on, (el) => el.bg(t.selected).text_color(t.foreground)).size(20).flex_none().items_center().justify_center().rounded(5).hover((s) => s.bg(t.selected).text_color(t.foreground))
   .tooltip(tip).on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(svg(src).size(12));
 
 // The page itself, which is what to pass on: a pull request rather than the comment a click opens.
@@ -241,7 +252,8 @@ function copyLink(view, cx, n) {
 function notice(view, t, site, n, group, now) {
   const hot = view.hot === n.id;
   const doing = GITHUB.acting.get(n.id);
-  const buttons = doing ? view.doing?.[n.id] ?? acts(n) : hot ? acts(n) : [];
+  const more = hot && !doing ? moreActs(n) : [], opened = more.length > 0 && view.more === n.id;
+  const buttons = doing ? view.doing?.[n.id] ?? acts(n) : opened ? more : hot ? acts(n) : [];
   const jira = n.type === "Jira";
   const updates = n.updates?.length ?? 0;
   return h_flex().id(`notice-${n.id}`).relative().h(ROW_H).flex_none().pl(24).pr(8).gap(8).items_center().rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
@@ -250,6 +262,7 @@ function notice(view, t, site, n, group, now) {
     .on_hover((over, cx) => {
       if (over) view.hot = n.id; else if (view.hot === n.id) view.hot = null;
       if (!over && view.sure?.id === n.id) view.sure = null;
+      if (!over && view.more === n.id) view.more = null;
       if (over) cx.timer.after(REST_MS, (cx) => {
         if (view.hot !== n.id) return;
         view.shown = n.id;
@@ -269,8 +282,9 @@ function notice(view, t, site, n, group, now) {
     .children(buttons.length ? [actButtons(view, t, n, buttons)] : [])
     .when(group !== "releases" && !buttons.length, (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
-    .child(h_flex().w(hot && n.link ? 44 : 28).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
+    .child(h_flex().w(!hot ? 28 : 20 + (n.link ? 24 : 0) + (more.length ? 24 : 0)).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
       .children(!hot ? [age(n.at, now)] : [
+        ...(more.length ? [icon(t, `more-${n.id}`, "mods/fleet/more.svg", opened ? "Back" : "More", (cx) => { view.more = opened ? null : n.id; view.sure = null; cx.notify(); }, opened)] : []),
         ...(n.link ? [icon(t, `copy-${n.id}`, view.copied === n.id ? "mods/workspace-chrome/check.svg" : "mods/fleet/copy.svg", view.copied === n.id ? "Copied" : "Copy link", (cx) => copyLink(view, cx, n))] : []),
         icon(t, `read-${n.id}`, "mods/fleet/dismiss.svg", site.go ? "Dismiss" : "Mark read without opening", () => read(site, [n]))]));
 }

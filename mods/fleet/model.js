@@ -611,7 +611,7 @@ export function agentNotices(agents, read = {}) {
 
 const AUTHOR = "author{login __typename}";
 const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText url}}`;
-const THREAD = `__typename ... on PullRequest{state isDraft headRefOid viewerDidAuthor viewerLatestReview{state commit{oid}} viewerLatestReviewRequest{id} mergeStateStatus baseRefName ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText url comments(first:10){nodes{bodyText url}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
+const THREAD = `__typename ... on PullRequest{state isDraft headRefOid viewerDidAuthor viewerLatestReview{state commit{oid}} viewerLatestReviewRequest{id} mergeStateStatus baseRefName early:comments(first:5){nodes{author{login}}} ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText url comments(first:10){nodes{bodyText url}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
 
 // One GraphQL query for the pull requests and issues of these notifications.
 export function threadsQuery(items) {
@@ -649,7 +649,16 @@ function approveThenMerge(p, repo) {
   return approvable(p, repo.viewerPermission) ? mergeable(p, repo) ?? mergeable(p, repo, waits) : null;
 }
 
-// The answer to threadsQuery, as each item's {status, facts, updates, detail, link, approve, merge, both, unsure}, in order; {} for
+// What else you can ask for on an open pull request: a review where CodeRabbit is at work, a rebase of
+// Dependabot's, and another run of checks that failed.
+function askable(p, permission) {
+  if (p.__typename !== "PullRequest" || p.state !== "OPEN") return [];
+  const write = canWrite(permission), checks = CHECKS[p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state];
+  const rabbit = [p.early, p.comments, p.reviews].some((list) => list?.nodes.some((x) => x.author?.login === "coderabbitai"));
+  return [rabbit && "rabbit", write && p.author?.login === "dependabot" && "rebase", write && checks === "failed" && "rerun"].filter(Boolean);
+}
+
+// The answer to threadsQuery, as each item's {status, facts, updates, detail, link, approve, merge, both, more, head, unsure}, in order; {} for
 // one that could not be read, null when nothing could. The updates are what others did since you last
 // read the thread, else the last thing a person did, else its description.
 export function parseThreads(stdout, items) {
@@ -685,6 +694,8 @@ export function parseThreads(stdout, items) {
       approve: approvable(p, data[`n${i}`].viewerPermission),
       merge: mergeable(p, data[`n${i}`]),
       both: approveThenMerge(p, data[`n${i}`]),
+      more: askable(p, data[`n${i}`].viewerPermission),
+      head: p.headRefOid ?? null,
       unsure: p.state === "OPEN" && p.mergeStateStatus === "UNKNOWN", // GitHub is still working it out
     };
   });

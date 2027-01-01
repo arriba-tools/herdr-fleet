@@ -93,7 +93,24 @@ function failure(r) {
 }
 
 const DONE_MS = 1500, COUNTED_MS = 2000, TRIES = 3;
+const comment = (at, body) => gh("-X", "POST", `${at.replace("/pulls/", "/issues/")}/comments`, "-f", `body=${body}`);
+// What each act is called while it runs, once done and when it fails.
+const SAID = {
+  approve: ["Approving", "Approved", "approve"], merge: ["Merging", "Merged", "merge"], both: ["Approving", "Merged", "approve"],
+  rabbit: ["Asking CodeRabbit", "Asked CodeRabbit", "ask CodeRabbit about"], rebase: ["Asking Dependabot", "Asked for a rebase", "ask for a rebase of"], rerun: ["Starting the checks", "Checks started", "re-run the checks of"],
+};
 const ACTS = {
+  rabbit: (at) => comment(at, "@coderabbitai review"),
+  rebase: (at) => comment(at, "@dependabot rebase"),
+  rerun: async (at, head) => {
+    const runs = `${at.split("/pulls/")[0]}/actions/runs`;
+    const found = await gh(`${runs}?head_sha=${head}&per_page=100`, "--jq", '.workflow_runs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .id');
+    if (found.code !== 0) return found;
+    const ids = found.stdout.split("\n").filter(Boolean);
+    if (!ids.length) return { code: 1, stderr: "the failed check isn't a GitHub Actions run" };
+    const all = await Promise.all(ids.map((id) => gh("-X", "POST", `${runs}/${id}/rerun-failed-jobs`)));
+    return all.find((r) => r.code !== 0) ?? all[0];
+  },
   approve: (at, head) => gh("-X", "POST", `${at}/reviews`, "-f", "event=APPROVE", "-f", `commit_id=${head}`),
   merge: (at, head, method) => gh("-X", "PUT", `${at}/merge`, "-f", `sha=${head}`, "-f", `merge_method=${method}`),
   // GitHub may take a moment to count the approval.
@@ -116,7 +133,7 @@ export function act(n, kind, head, method) {
   if (GITHUB.acting.has(n.id)) return;
   const say = (now) => { GITHUB.acting.set(n.id, { name: `${n.repo.split("/").pop()} #${n.number}`, step: "busy", now }); GITHUB.turn++; };
   GITHUB.declined = null;
-  say(kind === "merge" ? "Merging" : "Approving");
+  say(SAID[kind][0]);
   later(async (cx) => {
     if (!(await send(cx, n, kind, head, method, say))) return;
     await cx.sleep(DONE_MS);
@@ -128,7 +145,7 @@ async function send(cx, n, kind, head, method, say) {
   const at = `repos/${n.repo}/pulls/${n.number}`;
   const now = await gh(at, "--jq", '"\\(.state) \\(.head.sha)"');
   const [state, sha] = String(now.stdout ?? "").trim().split(" ");
-  let can = `can't ${kind === "both" ? "approve" : kind}`;
+  let can = `can't ${SAID[kind][2]}`;
   let why = now.code !== 0 ? failure(now) : state !== "open" ? "it is closed" : sha !== head ? "it has new commits since you looked" : null;
   if (!why) {
     const r = await ACTS[kind](at, head, method, cx, say);
@@ -136,17 +153,24 @@ async function send(cx, n, kind, head, method, say) {
     if (r.approved) can = "approved, but can't merge";
   }
   if (why) GITHUB.declined = `${can} ${n.repo.split("/").pop()} #${n.number}: ${why}`;
-  if (why) GITHUB.acting.delete(n.id); else GITHUB.acting.set(n.id, { ...GITHUB.acting.get(n.id), step: "done", now: kind === "approve" ? "Approved" : "Merged" });
+  if (why) GITHUB.acting.delete(n.id); else GITHUB.acting.set(n.id, { ...GITHUB.acting.get(n.id), step: "done", now: SAID[kind][1] });
   GITHUB.turn++;
   await refresh(n, true);
   return !why;
 }
 
-// Takes a pull request off the list once you are done with it: an approved one that you can now
-// merge stays.
+// Asked for this recently, so the button for it stays away: kind and commit → when.
+const asked = new Map();
+const ASKED_MS = 10 * 60000;
+const askKey = (n, kind) => `${kind} ${n.repo} ${n.number} ${n.head}`;
+export const toAsk = (n) => (n.more ?? []).filter((kind) => Date.now() - (asked.get(askKey(n, kind)) ?? 0) > ASKED_MS);
+
+// Takes a pull request off the list once you are done with it. One that you can now merge stays, as
+// does one that you asked something for.
 async function finish(n, kind) {
   if (latest(n).unsure) await refresh(n, true);
-  if (kind !== "approve" || !latest(n).merge) await markRead(n.id);
+  if (["rabbit", "rebase", "rerun"].includes(kind)) asked.set(askKey(n, kind), Date.now());
+  else if (kind !== "approve" || !latest(n).merge) await markRead(n.id);
   GITHUB.acting.delete(n.id);
   GITHUB.turn++;
 }

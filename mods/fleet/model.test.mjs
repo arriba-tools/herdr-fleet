@@ -437,6 +437,10 @@ test("parseThreads gives each thread's state and what others did since you read 
   assert.deepEqual([both("WRITE", "BLOCKED", "SUCCESS"), both("ADMIN", "BLOCKED", null), both("ADMIN", "CLEAN", "SUCCESS", { reviewDecision: null })], Array(3).fill({ head: "abc", method: "squash", base: "main" }));
   assert.deepEqual([both("READ", "BLOCKED", "SUCCESS", { viewerLatestReviewRequest: { id: "x" } }), both("ADMIN", "BLOCKED", "FAILURE"), both("ADMIN", "BLOCKED", "PENDING"), both("ADMIN", "DIRTY", "SUCCESS"), both("ADMIN", "BLOCKED", "SUCCESS", { reviewDecision: "CHANGES_REQUESTED" }),
     both("ADMIN", "BLOCKED", "SUCCESS", { viewerDidAuthor: true }), both("ADMIN", "CLEAN", "SUCCESS", review("APPROVED", "abc"))], Array(7).fill(null));
+  const more = (permission, extra) => read(permission, { commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }, ...extra }).more;
+  const from = (login) => ({ nodes: [{ ...comment(login, old, "x"), bodyText: "x" }] });
+  assert.deepEqual([more("WRITE", { author: who("dependabot", "Bot"), early: from("coderabbitai") }), more("READ", { author: who("dependabot", "Bot"), comments: from("coderabbitai") }), more("WRITE"), more("WRITE", { state: "MERGED", early: from("coderabbitai") })], [["rabbit", "rebase", "rerun"], ["rabbit"], ["rerun"], []]);
+  assert.deepEqual([d.more, read("WRITE", { headRefOid: "abc" }).head], [[], "abc"]);
   assert.deepEqual([read("ADMIN", { mergeStateStatus: "UNKNOWN" }).unsure, read("ADMIN", { mergeStateStatus: "CLEAN" }).unsure], [true, false]);
 });
 

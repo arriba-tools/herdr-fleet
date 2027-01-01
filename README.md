@@ -161,6 +161,14 @@ An open pull request has a green check when all of its checks passed, a red cros
 
 All of them act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.
 
+The three dots beside the buttons, when there are any, swap them for what else you can ask for, each with one click:
+
+- **Ask CodeRabbit:** comments `@coderabbitai review` as you, where CodeRabbit is at work, for a review of what changed since its last one.
+- **Rebase:** comments `@dependabot rebase` as you, on a pull request of Dependabot's that you can write to.
+- **Re-run failed checks:** starts the failed jobs of its GitHub Actions runs again.
+
+The row stays, and one that you used isn't offered again for 10 minutes or until the next commit.
+
 Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. It lists other people's comments, status changes and assignments on issues you are assigned, reported or watch, one row per issue, grouped into Needs you, Comments, Moved and Finished. Edits to other fields, such as the sprint or priority, and changes by apps don't count. The list's filters turn off issues that are assigned to you, that you reported or that you only watch, and reach back 1, 3 or 7 days. Rest the pointer on an issue to read all of its updates above the list, with whole comments. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again. Opening or dismissing it also marks its notifications read in Jira, which needs jira-arriba 1.8.0.
 
 Mattermost has a button once you sign in, from **Mattermost** in Fleet's settings. It lists each channel with unread messages, except muted ones: direct messages and mentions of you under Needs you, the rest under Unread, with the newest message or the one that mentions you. Rest the pointer on a channel to read its newest 20 unread messages above the list. Click it to open that message in the browser, or its × to mark the channel read in Mattermost too. Replies count as messages of their channel, so collapsed reply threads aren't followed.
@@ -179,6 +187,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `gh api notifications` | every 2 min |
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes, every 2 min for open pull requests, and when the pointer rests on one |
 | `gh api` to approve or merge a pull request | when you click its button twice |
+| `gh api` to comment on a pull request or start its failed checks again | when you click its button |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |
 | requests to OpenRouter for the balance of each account in `fleet-credits.json` | every 10 min |
