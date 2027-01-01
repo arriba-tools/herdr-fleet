@@ -636,12 +636,19 @@ function approvable(p, permission) {
 }
 
 // How to merge a pull request that you can merge and that passes everything its branch requires.
-function mergeable(p, { viewerPermission, viewerDefaultMergeMethod }) {
-  const ready = p.state === "OPEN" && !p.isDraft && canWrite(viewerPermission) && ["CLEAN", "HAS_HOOKS"].includes(p.mergeStateStatus);
-  return ready ? { head: p.headRefOid, method: viewerDefaultMergeMethod.toLowerCase(), base: p.baseRefName } : null;
+function mergeable(p, { viewerPermission, viewerDefaultMergeMethod }, ready = ["CLEAN", "HAS_HOOKS"].includes(p.mergeStateStatus)) {
+  return ready && p.state === "OPEN" && !p.isDraft && canWrite(viewerPermission) ? { head: p.headRefOid, method: viewerDefaultMergeMethod.toLowerCase(), base: p.baseRefName } : null;
 }
 
-// The answer to threadsQuery, as each item's {status, facts, updates, detail, link, approve, merge, unsure}, in order; {} for
+// How to merge one that your approval may be all that is missing from: GitHub doesn't say what blocks
+// it, so a review it waits for with no check failing or running.
+function approveThenMerge(p, repo) {
+  const checks = p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? "SUCCESS";
+  const waits = p.mergeStateStatus === "BLOCKED" && p.reviewDecision === "REVIEW_REQUIRED" && checks === "SUCCESS";
+  return approvable(p, repo.viewerPermission) ? mergeable(p, repo) ?? mergeable(p, repo, waits) : null;
+}
+
+// The answer to threadsQuery, as each item's {status, facts, updates, detail, link, approve, merge, both, unsure}, in order; {} for
 // one that could not be read, null when nothing could. The updates are what others did since you last
 // read the thread, else the last thing a person did, else its description.
 export function parseThreads(stdout, items) {
@@ -676,6 +683,7 @@ export function parseThreads(stdout, items) {
       ...(link ? { link } : {}),
       approve: approvable(p, data[`n${i}`].viewerPermission),
       merge: mergeable(p, data[`n${i}`]),
+      both: approveThenMerge(p, data[`n${i}`]),
       unsure: p.state === "OPEN" && p.mergeStateStatus === "UNKNOWN", // GitHub is still working it out
     };
   });

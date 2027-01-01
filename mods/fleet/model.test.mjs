@@ -433,6 +433,10 @@ test("parseThreads gives each thread's state and what others did since you read 
   const merge = (permission, mergeStateStatus, extra) => read(permission, { mergeStateStatus, baseRefName: "main", ...extra }).merge;
   assert.deepEqual([merge("WRITE", "CLEAN"), merge("ADMIN", "HAS_HOOKS", { viewerDidAuthor: true })], Array(2).fill({ head: "abc", method: "squash", base: "main" }));
   assert.deepEqual([merge("READ", "CLEAN"), merge("ADMIN", "BLOCKED"), merge("ADMIN", "UNSTABLE"), merge("ADMIN", "CLEAN", { state: "MERGED" }), merge("ADMIN", "CLEAN", { isDraft: true }), d.merge], Array(6).fill(null));
+  const both = (permission, mergeStateStatus, state, extra) => read(permission, { mergeStateStatus, baseRefName: "main", reviewDecision: "REVIEW_REQUIRED", commits: { nodes: [{ commit: { statusCheckRollup: state && { state } } }] }, ...extra }).both;
+  assert.deepEqual([both("WRITE", "BLOCKED", "SUCCESS"), both("ADMIN", "BLOCKED", null), both("ADMIN", "CLEAN", "SUCCESS", { reviewDecision: null })], Array(3).fill({ head: "abc", method: "squash", base: "main" }));
+  assert.deepEqual([both("READ", "BLOCKED", "SUCCESS", { viewerLatestReviewRequest: { id: "x" } }), both("ADMIN", "BLOCKED", "FAILURE"), both("ADMIN", "BLOCKED", "PENDING"), both("ADMIN", "DIRTY", "SUCCESS"), both("ADMIN", "BLOCKED", "SUCCESS", { reviewDecision: "CHANGES_REQUESTED" }),
+    both("ADMIN", "BLOCKED", "SUCCESS", { viewerDidAuthor: true }), both("ADMIN", "CLEAN", "SUCCESS", review("APPROVED", "abc"))], Array(7).fill(null));
   assert.deepEqual([read("ADMIN", { mergeStateStatus: "UNKNOWN" }).unsure, read("ADMIN", { mergeStateStatus: "CLEAN" }).unsure], [true, false]);
 });
 

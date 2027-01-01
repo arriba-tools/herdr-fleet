@@ -162,17 +162,19 @@ const METHODS = { merge: "Merge", squash: "Squash", rebase: "Rebase" };
 // What you can do to a pull request, at the commit it was last read at.
 function acts(n) {
   const name = `${place(n)} ${number(n)}`;
-  const { method, head, base } = n.merge ?? {};
+  const { method, head, base } = n.merge ?? n.both ?? {};
   return [
     ...(n.approve ? [{ kind: "approve", head: n.approve, color: GREEN, labels: { ask: "Approve", sure: "Confirm?", busy: "…", done: "Approved" },
       tip: `Approve ${name} at ${n.approve.slice(0, 7)}`, sure: `Click again to approve ${name} on GitHub` }] : []),
+    ...(n.both ? [{ kind: "both", head, method, color: PURPLE, width: 104, labels: { ask: "Approve & merge", sure: `Approve & ${method}?`, busy: "…", done: "Merged" },
+      tip: `Approve ${name}, then ${method} it into ${base}, at ${head.slice(0, 7)}`, sure: `Click again to approve ${name} and ${method} it into ${base} on GitHub` }] : []),
     ...(n.merge ? [{ kind: "merge", head, method, color: PURPLE, labels: { ask: "Merge", sure: `${METHODS[method]}?`, busy: "…", done: "Merged" },
       tip: `${METHODS[method]} ${name} into ${base} at ${head.slice(0, 7)}`, sure: `Click again to ${method} ${name} into ${base} on GitHub` }] : []),
   ];
 }
 
 // Takes a second click to act. A double click doesn't count as one.
-function actButton(view, t, n, { kind, head, method, color, labels, tip, sure }) {
+function actButton(view, t, n, { kind, head, method, color, width = 68, labels, tip, sure }) {
   const doing = GITHUB.acting.get(n.id);
   const asked = view.sure?.id === n.id && view.sure.kind === kind && view.sure.head === head;
   const step = doing?.kind === kind ? doing.step : doing ? "wait" : asked ? "sure" : "ask";
@@ -188,7 +190,7 @@ function actButton(view, t, n, { kind, head, method, color, labels, tip, sure })
     }
     cx.notify();
   };
-  return h_flex().id(`${kind}-${n.id}`).w(68).h(20).flex_none().items_center().justify_center().rounded(5).border_1().border_color(color).text_size(11).font_medium()
+  return h_flex().id(`${kind}-${n.id}`).w(width).h(20).flex_none().items_center().justify_center().rounded(5).border_1().border_color(color).text_size(11).font_medium()
     .when(step === "sure", (el) => el.bg(color).text_color("#ffffff")).when(step !== "sure", (el) => el.text_color(color))
     .when(step === "ask", (el) => el.hover((s) => s.bg(t.selected))).when(step === "wait", (el) => el.opacity(0.4))
     .tooltip(step === "sure" ? sure : tip)

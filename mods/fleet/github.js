@@ -90,13 +90,24 @@ function failure(r) {
   return (lines.find((line) => line.startsWith("gh: ")) ?? lines[0] ?? "gh failed").replace(/^gh: /, "");
 }
 
-const DONE_MS = 1500;
+const DONE_MS = 1500, COUNTED_MS = 2000, TRIES = 3;
 const ACTS = {
   approve: (at, head) => gh("-X", "POST", `${at}/reviews`, "-f", "event=APPROVE", "-f", `commit_id=${head}`),
   merge: (at, head, method) => gh("-X", "PUT", `${at}/merge`, "-f", `sha=${head}`, "-f", `merge_method=${method}`),
+  // GitHub may take a moment to count the approval.
+  both: async (at, head, method, cx) => {
+    let r = await ACTS.approve(at, head);
+    if (r.code !== 0) return r;
+    for (let i = 0; i < TRIES; i++) {
+      if (i) await cx.sleep(COUNTED_MS);
+      r = await ACTS.merge(at, head, method);
+      if (r.code === 0) break;
+    }
+    return { ...r, approved: true };
+  },
 };
 
-// Approves or merges a pull request at `head`, the commit the list showed. One that changed since is
+// Approves or merges a pull request, or does both, at `head`, the commit the list showed. One that changed since is
 // left alone, for you to look at again.
 export function act(n, kind, head, method) {
   if (GITHUB.acting.has(n.id)) return;
@@ -104,22 +115,24 @@ export function act(n, kind, head, method) {
   GITHUB.declined = null;
   GITHUB.turn++;
   later(async (cx) => {
-    if (!(await send(n, kind, head, method))) return;
+    if (!(await send(cx, n, kind, head, method))) return;
     await cx.sleep(DONE_MS);
     await finish(n, kind);
   });
 }
 
-async function send(n, kind, head, method) {
+async function send(cx, n, kind, head, method) {
   const at = `repos/${n.repo}/pulls/${n.number}`;
   const now = await gh(at, "--jq", '"\\(.state) \\(.head.sha)"');
   const [state, sha] = String(now.stdout ?? "").trim().split(" ");
+  let can = `can't ${kind === "both" ? "approve" : kind}`;
   let why = now.code !== 0 ? failure(now) : state !== "open" ? "it is closed" : sha !== head ? "it has new commits since you looked" : null;
   if (!why) {
-    const r = await ACTS[kind](at, head, method);
+    const r = await ACTS[kind](at, head, method, cx);
     if (r.code !== 0) why = failure(r);
+    if (r.approved) can = "approved, but can't merge";
   }
-  if (why) GITHUB.declined = `can't ${kind} ${n.repo.split("/").pop()} #${n.number}: ${why}`;
+  if (why) GITHUB.declined = `${can} ${n.repo.split("/").pop()} #${n.number}: ${why}`;
   if (why) GITHUB.acting.delete(n.id); else GITHUB.acting.set(n.id, { kind, step: "done" });
   GITHUB.turn++;
   await refresh(n, true);
@@ -130,7 +143,7 @@ async function send(n, kind, head, method) {
 // merge stays.
 async function finish(n, kind) {
   if (latest(n).unsure) await refresh(n, true);
-  if (kind === "merge" || !latest(n).merge) await markRead(n.id);
+  if (kind !== "approve" || !latest(n).merge) await markRead(n.id);
   GITHUB.acting.delete(n.id);
   GITHUB.turn++;
 }

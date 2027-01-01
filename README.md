@@ -157,7 +157,9 @@ A pull request's row also has buttons for what you can do to it. Each takes a se
 - **Approve:** on someone else's open pull request that asks for your review or that you can write to.
 - **Merge:** once GitHub says it can be merged, in the way you last merged there, which the second click names: **Merge?**, **Squash?** or **Rebase?** It doesn't show while any check, required or not, is failing or still running.
 
-Both act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.
+- **Approve & merge:** when your approval looks like all that is missing: GitHub waits for a review, and no check is failing or running. If it still can't be merged, your approval stays and the list says why.
+
+All of them act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.
 
 Jira comes from [jira-arriba](https://github.com/arriba-tools/jira)'s login, and is left out when that isn't installed. It lists other people's comments, status changes and assignments on issues you are assigned, reported or watch, one row per issue, grouped into Needs you, Comments, Moved and Finished. Edits to other fields, such as the sprint or priority, and changes by apps don't count. The list's filters turn off issues that are assigned to you, that you reported or that you only watch, and reach back 1, 3 or 7 days. Rest the pointer on an issue to read all of its updates above the list, with whole comments. An issue leaves the list when you comment on or change it, or open or dismiss it here, until someone changes it again. Opening or dismissing it also marks its notifications read in Jira, which needs jira-arriba 1.8.0.
 
