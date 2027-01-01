@@ -502,7 +502,8 @@ export default class Fleet extends View {
         .child(div().font_semibold().truncate().child(m.name ?? this.here))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .child(div().flex_1())
-        .child(this.readings(t, s)))
+        .children(this.wide ? [this.readings(t, s)] : this.power(t, m, key)))
+      .when(!this.wide, (el) => el.child(this.readings(t, s)))
       .child(h_flex().h(METER_H).gap(10).items_end()
         .child(this.cores(t, s, key))
         .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
@@ -512,7 +513,7 @@ export default class Fleet extends View {
         .child(this.history(t, m.name, key, c)))
       .child(h_flex().gap(8).items_center().text_size(11)
         .child(div().flex_1().min_w(0).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
-        .children(this.power(t, m, key))
+        .children(this.wide ? this.power(t, m, key) : [])
         .when(s?.battery != null, (el) => el.child(this.battery(t, s.battery, key))))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
@@ -539,7 +540,7 @@ export default class Fleet extends View {
     const over = !p ? "" : p.hours < 1 ? `${Math.max(1, Math.round(p.hours * 60))} min` : p.hours < 48 ? `${Math.round(p.hours)} hours` : `${Math.round(p.hours / 24)} days`;
     const tip = [`${now == null ? "" : `${Math.round(now)} W now, `}${measured(m.name) ? "as the machine measures it" : "estimated from its CPU use"}`, p && `${Math.round(p.watts)} W on average over ${over} watched`,
       `${(POWER.rate * 100).toFixed(1)}¢ per kWh${POWER.plan ? `, ${POWER.plan}` : ""}`].filter(Boolean).join("\n");
-    return [h_flex().id(`power-${key}`).flex_none().gap(6).tooltip(tip)
+    return [h_flex().id(`power-${key}`).flex_none().gap(6).text_size(11).tooltip(tip)
       .when(now != null, (el) => el.child(div().text_color(WATTS).child(`${Math.round(now)} W`)))
       .when(Boolean(p), (el) => el.child(div().text_color(COST).child(`${dollars(p.cost)}/mo`)))];
   }
@@ -553,7 +554,7 @@ export default class Fleet extends View {
           .child(div().h(6).w(Math.max(1, Math.round((left / 100) * 16))).rounded(1).bg(color)))
         .child(div().w(2).h(4).rounded(1).bg(color)))
       .child(div().font_semibold().text_color(lowBattery(b) ? t.blocked : t.foreground).child(pct(b.left)))
-      .when(this.wide, (el) => el.child(div().text_color(t.dim).child(b.state)));
+      .child(div().text_color(t.dim).child(b.state));
   }
 
   // Each program's share of the whole machine, so they add up to at most 100%.
@@ -594,12 +595,11 @@ export default class Fleet extends View {
     const value = (v) => div().font_semibold().text_color(Math.round(v ?? 0) >= 90 ? t.blocked : t.foreground).child(pct(v));
     const item = (name, values) => h_flex().flex_none().gap(3).items_center()
       .child(div().text_size(10.5).text_color(t.dim).child(name)).children(values.map(value));
-    const fits = (v) => this.wide || Math.round(v) >= 90; // a narrow card keeps its name; the bars show the rest
     return h_flex().flex_none().gap(7).items_center().text_size(12)
       .child(item("CPU", [s?.busy]))
-      .when((s?.gpus ?? []).some((g) => fits(g.busy)), (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
+      .when((s?.gpus ?? []).length > 0, (el) => el.child(item("GPU", s.gpus.map((g) => g.busy))))
       .when(s?.mem != null, (el) => el.child(item("MEM", [s.mem])))
-      .when(s?.disk != null && fits(s.disk.used), (el) => el.child(item("DISK", [s.disk.used])));
+      .when(s?.disk != null, (el) => el.child(item("DISK", [s.disk.used])));
   }
 
   bar(t, id, value, color, tip) {
