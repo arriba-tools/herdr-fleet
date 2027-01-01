@@ -38,6 +38,8 @@ const conf = () => settings(shared("fleet.settings"));
 const pulses = (machine) => Date.now() - LOW.get(machine) < PULSE_MS;
 const ALERT = { at: 0, badge: null, seen: new Set(), seeded: false }; // one per build, shared by its copies
 
+const gpusTip = (gpus) => (gpus.length ? gpus.map(gpuTip).join("\n") : "No GPU that can be read"), NO_DISK = "No disk reading";
+
 export default class Fleet extends View {
   init(_props, cx) {
     if (props()?.usage) return this.initUsage(cx);
@@ -615,12 +617,14 @@ export default class Fleet extends View {
 
   // Its second line: the power, then the other numbers.
   line(t, m, s, key) {
-    const item = (name, value) => h_flex().w(SLOTS[name]).flex_none().gap(4).items_center().when(name === "DISK", (el) => el.justify_end())
+    const gpus = s.gpus ?? [];
+    const item = (name, value, tip) => h_flex().id(`${name}-${key}`).w(SLOTS[name]).flex_none().gap(4).items_center().tooltip(tip).when(name === "DISK", (el) => el.justify_end())
       .child(div().text_size(10.5).text_color(t.dim).child(name))
       .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value)));
     return h_flex().id(`line-${key}`).h(16).gap(8).items_center().children(this.power(t, m, key))
       .when(s.battery?.state === "on battery", (el) => el.child(this.battery(t, s.battery, key, true))).child(div().flex_1())
-      .child(h_flex().flex_none().child(item("GPU", s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null)).child(item("MEM", s.mem)).child(item("DISK", s.disk?.used)));
+      .child(h_flex().flex_none().child(item("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpusTip(gpus))).child(item("MEM", s.mem, "Memory in use, red from 90%"))
+        .child(item("DISK", s.disk?.used, s.disk ? diskTip(s.disk) : NO_DISK)));
   }
 
   bars(t, points, key, color, count, height) {
@@ -664,9 +668,9 @@ export default class Fleet extends View {
     const chart = (name, color) => () => this.bars(t, points, name, color, this.minutes, METER_H);
     return h_flex().items_start().gap(10).children([
       gauge("CPU", s?.busy, `CPU use, a bar for each minute, red from 90%${full ? `\n${full} of ${s.cpus} CPUs are at 90% or more now` : ""}`, chart("cpu", t.accent)),
-      gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpus.length ? gpus.map(gpuTip).join("\n") : "No GPU that can be read", chart("gpu", t.ansi5)),
+      gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpusTip(gpus), chart("gpu", t.ansi5)),
       gauge("MEM", s?.mem, "Memory in use, a bar for each minute, red from 90%", chart("mem", t.ansi6)),
-      gauge("DISK", s?.disk?.used, s?.disk ? diskTip(s.disk) : "No disk reading", () => h_flex().h(METER_H).gap(6).items_center()
+      gauge("DISK", s?.disk?.used, s?.disk ? diskTip(s.disk) : NO_DISK, () => h_flex().h(METER_H).gap(6).items_center()
         .child(div().w(8).h(METER_H).flex_none().flex().items_end().bg(t.raised).child(div().w_full().h(height(s.disk.used)).bg(s.disk.used >= 90 ? t.blocked : t.ansi3)))
         .child(v_flex().min_w(0).text_size(10.5).line_height("12px").text_color(t.dim).child(div().truncate().child(diskFree(s.disk).replace(/ free$/, ""))).child("free"))),
     ]);
