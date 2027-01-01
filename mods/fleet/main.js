@@ -258,7 +258,7 @@ export default class Fleet extends View {
     const all = counts(cards.flatMap((m) => m.agents));
     this.waits = placeWaits(cards, LAST);
     const n = this.width ? Math.max(1, Math.floor((this.width - 16) / (CARD_W + 12))) : 3;
-    this.wide = !this.width || this.width / n >= CARD_W + 30;
+    this.roomy = !this.width || this.width / n >= CARD_W + 30;
     const cols = columns(cards, n, (m) => 5 + this.shown(m, c).length + m.programs.length + Math.min(JOBS_SHOWN, this.jobs(m.name).length));
     const cap = capacity(cards, LAST);
     const body = !this.list
@@ -502,8 +502,8 @@ export default class Fleet extends View {
         .child(div().font_semibold().truncate().child(m.name ?? this.here))
         .when(!up, (el) => el.child(div().text_size(11).text_color(t.blocked).child(m.state.replace("_", " "))))
         .child(div().flex_1())
-        .children(this.wide ? [this.readings(t, s)] : this.power(t, m, key)))
-      .when(!this.wide, (el) => el.child(this.readings(t, s)))
+        .children(this.roomy ? [this.readings(t, s)] : this.power(t, m, key)))
+      .when(!this.roomy, (el) => el.child(this.readings(t, s)))
       .child(h_flex().h(METER_H).gap(10).items_end()
         .child(this.cores(t, s, key))
         .when((s?.gpus ?? []).length > 0, (el) => el.child(this.gpus(t, s, key)))
@@ -513,7 +513,7 @@ export default class Fleet extends View {
         .child(this.history(t, m.name, key, c)))
       .child(h_flex().gap(8).items_center().text_size(11)
         .child(div().flex_1().min_w(0).text_color(s?.error ? t.blocked : t.dim).truncate().child(this.vitals(s, up, c)))
-        .children(this.wide ? this.power(t, m, key) : [])
+        .children(this.roomy ? this.power(t, m, key) : [])
         .when(s?.battery != null, (el) => el.child(this.battery(t, s.battery, key))))
       .when(this.top(s).length > 0, (el) => el.child(this.topChips(t, s, key)))
       .children(this.shown(m, c).map((a) => this.agentRow(t, a)))
