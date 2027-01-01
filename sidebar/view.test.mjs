@@ -103,6 +103,42 @@ test("parseWrote groups files into output and folders", () => {
   for (const text of ["", "oops", '{"home":"/h","scratch":[],"files":[]}']) assert.equal(parseWrote(text, "/h"), null);
 });
 
+test("the newest video has a tile among newer pictures", () => {
+  const shots = Array.from({ length: 9 }, (_, i) => `f${i}.png`);
+  const names = (files) => parseWrote(JSON.stringify({ home: "/h", scratch: [], links: [], files: files.map((name, i) => ({ path: `/h/a/${name}`, at: 99 - i })) }), "/h").output.items.map((f) => f.name);
+  assert.deepEqual(names([...shots, "new.mp4", "old.mp4"]), [...shots.slice(0, 5), "new.mp4"]);
+  assert.deepEqual(names(["new.mp4", ...shots, "old.mp4"]), ["new.mp4", ...shots.slice(0, 5)], "one that is new enough stays in its place");
+});
+
+test("wrote.py finds the videos an agent leaves rendering in another folder", () => {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "wrote-test-")));
+  const home = path.join(top, "home"), repo = path.join(home, "repo"), film = path.join(home, "film"), rare = path.join(home, "rare"), sid = "11111111-2222-3333-4444-555555555555";
+  const now = Date.now() / 1000;
+  const put = (file, ago, body = "x") => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); fs.utimesSync(file, now - ago, now - ago); return file; };
+  const lines = [], stamp = (ago) => new Date((now - ago) * 1000).toISOString();
+  const say = (ago, content) => lines.push(JSON.stringify({ message: { content: [content] }, timestamp: stamp(ago), cwd: repo }));
+  const run = (id, from, to, input, result = "") => { say(from, { type: "tool_use", id, name: "Bash", input }); say(to, { type: "tool_result", tool_use_id: id, content: result }); };
+
+  run("a", 9000, 8999, { command: `cd ${film}; ./render.sh`, run_in_background: true });
+  const movie = put(path.join(film, "final", "movie.mp4"), 7000);
+  put(path.join(film, "final", "notes.txt"), 7000);
+  for (let i = 0; i < 400; i++) put(path.join(film, "frames", `${i}.png`), 7000);
+  lines.push(JSON.stringify({ type: "queue-operation", timestamp: stamp(6000), content: "<task-notification>\n<tool-use-id>a</tool-use-id>\n</task-notification>" }));
+  put(path.join(film, "someone-elses.mp4"), 5000);
+  const cut = put(path.join(film, "cut.mov"), 4005);
+  run("b", 4010, 4000, { command: `cd ${film} && ./cut.sh` }, "A".repeat(5 << 20));
+  for (let i = 0; i < 3; i++) run(`c${i}`, 3000 - i, 2999 - i, { command: `cd ${film} && ls` });
+  put(path.join(rare, "other.mp4"), 2005);
+  run("d", 2010, 2000, { command: `cd ${rare} && ls` });
+
+  put(path.join(home, ".claude", "projects", "-repo", `${sid}.jsonl`), 0, `${lines.join("\n")}\n`);
+  put(path.join(home, ".claude", "sessions", "42.json"), 0, JSON.stringify({ sessionId: sid, name: "my agent" }));
+  fs.mkdirSync(repo, { recursive: true });
+  const r = spawnSync("python3", [new URL("wrote.py", import.meta.url).pathname, "42", repo, ""], { env: { ...process.env, HOME: home, TMPDIR: top }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).files.map((f) => f.path), [cut, movie]);
+});
+
 test("links to the tabs of one pull request are one link, to the newest", () => {
   const links = ["https://github.com/a/b/pull/7/files", "https://github.com/a/b/pull/7", "https://github.com/a/b/pull/7/commits/abc#x", "https://github.com/a/b/pull/71", "https://github.com/a/b/issues/8#issuecomment-1"].map((url, i) => ({ url, at: 9 - i, label: "" }));
   const { items } = parseWrote(JSON.stringify({ home: "/h", scratch: [], files: [], links }), "/h").links;

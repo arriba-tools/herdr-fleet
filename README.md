@@ -104,7 +104,7 @@ A profile that can't be read says why, with the `aws login` command when it is s
 
 Rest the pointer on an agent or helper for a second to list what it made in the last 7 days, newest first:
 
-- **Output:** images, PDFs, web pages, video and audio, with previews.
+- **Output:** images, PDFs, web pages, video and audio, with previews. The newest video always has a place, even when six pictures are newer.
 - **Links:** the pages it named in its messages, such as pull requests, releases and gists. A pull request or issue shows its title, and its icon is green when open or CI passed, red when CI fails or changes are requested, yellow while CI runs, purple when merged and gray when closed.
 - **Folders:** the ones it wrote to. Point at one for its full path.
 
@@ -120,7 +120,9 @@ Rest the pointer on an agent or helper for a second to list what it made in the 
 
 Click an agent and its list stays shut until the pointer comes back. An agent that made nothing has no list.
 
-`sidebar/wrote.py` reads Claude Code's transcripts, so other agents have no list. A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands ran and the command names it or it is in the agent's folder or scratchpad. A command that changed more than 20 files there, such as a build or a checkout, counts only for the files it names.
+`sidebar/wrote.py` reads Claude Code's transcripts, so other agents have no list. A file counts when an edit tool wrote it, or when it last changed while one of the agent's commands ran and the command names it or it is in the agent's scratchpad, its own folder or one of the three others its commands go to most. Videos and audio from a command left running count too. A command that changed more than 20 files there, such as a build or a checkout, counts only for the files it names and for up to 20 videos and audio files.
+
+It reads each transcript from the end, as far back as 256 MB or about a second allows.
 
 Previews and copies go to a temporary folder. `~/.config/herdr-app/fleet-previews` links to it, because Herdr shows only pictures under its own folder.
 

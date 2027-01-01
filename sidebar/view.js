@@ -55,6 +55,7 @@ export const ago = (ms) => (ms < 60000 ? "now" : ms < 3600000 ? `${Math.floor(ms
 
 const SHOWN = { output: 6, links: 60, folders: 5 };
 const OUTPUT = /\.(png|jpe?g|gif|webp|svg|pdf|html?|mp4|mov|webm|mp3|wav|m4a)$/i;
+const VIDEO = /\.(mp4|mov|webm)$/i;
 const PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i;
 const slashes = (path) => path.replace(/\\/g, "/");
 const parent = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
@@ -154,8 +155,10 @@ export function parseWrote(stdout, agentFolder, remote = false) {
     const one = name.replace(PICTURE, ""); // a chart's SVG and PNG are one output
     if (OUTPUT.test(name) && !output.has(one)) output.set(one, { path, name, where: pad ? "scratchpad" : shortPath(parent(path), home, cwd), at: f.at });
   }
+  const outputs = [...output.values()], video = outputs.findIndex((f) => VIDEO.test(f.name));
+  if (video >= SHOWN.output) outputs.splice(SHOWN.output - 1, 0, ...outputs.splice(video, 1)); // its frames would crowd it out
   const first = (list, n) => ({ items: list.slice(0, n), more: Math.max(0, list.length - n) });
-  return { root: slashes(agentFolder || j.home), output: first([...output.values()], SHOWN.output), links: first(links, SHOWN.links), folders: first([...folders].map((path) => ({ path, name: base(path) || "/" })), SHOWN.folders) };
+  return { root: slashes(agentFolder || j.home), output: first(outputs, SHOWN.output), links: first(links, SHOWN.links), folders: first([...folders].map((path) => ({ path, name: base(path) || "/" })), SHOWN.folders) };
 }
 
 // A preview's size when it fills a tile's width; a tall one shows its top.
