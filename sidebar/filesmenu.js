@@ -1,15 +1,15 @@
 import { div, image, svg } from "gpui-kit";
-import { Scrollbar, h_flex, v_flex } from "gpui-base";
+import { ScrollHandle, Scrollbar, h_flex, v_flex } from "gpui-base";
 import { terminals } from "herdr";
-import { PREVIEWS, openFolder, openLink, preview, reveal, showOutput, toClipboard } from "./actions.js";
+import { PREVIEWS, makePreviews, openFolder, openLink, preview, reveal, showOutput, toClipboard } from "./actions.js";
 import { WIDTH, close, closeStray, listsOf, onList } from "./files.js";
 import { later } from "./later.js";
 import { MOD } from "./status.js";
 import { threadAt } from "./threads.js";
-import { THREAD_STATES, ago, fit, isThread, machineOf } from "./view.js";
+import { ACROSS, IN_VIEW, THREAD_STATES, ago, fit, isThread, machineOf } from "./view.js";
 
 const PAD = 10, GAP = 8, ROW_H = 27, LINKS = 5;
-const TILE_W = Math.floor((WIDTH - 2 - 2 * PAD - 2 * GAP) / 3), PICTURE_H = 92;
+const BAR_W = 12, TILE_W = Math.floor((WIDTH - 2 - PAD - BAR_W - (ACROSS - 1) * GAP) / ACROSS), TILE_H = 142, PICTURE_H = 92;
 const JIRA_BLUE = "#2684FF";
 const chrome = (name) => `mods/workspace-chrome/${name}.svg`;
 const own = (name) => `mods/${MOD}/${name}.svg`;
@@ -21,11 +21,22 @@ export class FilesMenu {
     this.agent = agent;
     this.top = top;
     this.machine = machineOf(agent.address);
+    this.scroll = ScrollHandle.new();
+    this.topRow = 0;
     this.program = terminals().find((k) => k.address === agent.address)?.program;
     cx.timer.every(100, (cx) => {
       closeStray(overlay);
+      this.load();
       if (this.turn !== PREVIEWS.turn || this.drawn !== this.copied) { this.turn = PREVIEWS.turn; this.drawn = this.copied; cx.notify(); }
     });
+  }
+
+  load() {
+    const row = Math.floor(this.scroll.offset().y / (TILE_H + GAP));
+    if (row === this.topRow) return;
+    this.topRow = row;
+    const items = listsOf(this.agent.address)?.output.items.slice(row * ACROSS, row * ACROSS + IN_VIEW + ACROSS) ?? [];
+    later(() => makePreviews(this.machine, items));
   }
 
   copy(id, item) {
@@ -64,7 +75,7 @@ export class FilesMenu {
   tile(t, item, i) {
     const id = `output-${i}`, shot = preview(this.machine, item);
     const size = shot && fit(shot, TILE_W - 2);
-    return v_flex().id(id).relative().w(TILE_W).flex_none().overflow_hidden().rounded(8).border_1().border_color(this.active(id) ? t.accent : t.border).bg(t.raised).cursor_pointer()
+    return v_flex().id(id).relative().w(TILE_W).h(TILE_H).flex_none().overflow_hidden().rounded(8).border_1().border_color(this.active(id) ? t.accent : t.border).bg(t.raised).cursor_pointer()
       .tooltip(item.path)
       .on_hover(this.hover(id))
       .on_click(() => this.leave(() => showOutput(this.machine, item)))
@@ -78,6 +89,14 @@ export class FilesMenu {
           .child(div().flex_1().min_w(0).truncate().child(item.where === "." ? "its own folder" : item.where))
           .child(div().flex_none().child(ago(Date.now() - item.at)))))
       .when(this.active(id), (el) => el.child(h_flex().absolute().top(5).right(5).gap(1).p(1).rounded(6).bg(t.popover).border_1().border_color(t.border).children(this.buttons(t, id, item))));
+  }
+
+  outputs(t, items) {
+    const scrolls = items.length > IN_VIEW;
+    return div().relative().w_full()
+      .child(h_flex().id("wrote-output").w_full().flex_wrap().items_start().gap(GAP).pl(PAD).when(scrolls, (el) => el.max_h(2.5 * TILE_H + 2 * GAP).overflow_y_scroll().track_scroll(this.scroll))
+        .children(items.map((item, i) => this.tile(t, item, i))))
+      .when(scrolls, (el) => el.child(Scrollbar.vertical("wrote-output").mode("always").absolute().inset_0()));
   }
 
   row(t, id, { icon, tint, name, where, at }, tip, act, item) {
@@ -125,8 +144,7 @@ export class FilesMenu {
     const { root, output, links, folders } = lists;
     const section = (el) => el.flex_none().pt(4).pb(6).px(PAD - 8);
     const parts = [
-      ...(output.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Output", output).px(0))
-        .child(h_flex().w_full().flex_wrap().items_start().gap(GAP).children(output.items.map((item, i) => this.tile(t, item, i))))] : []),
+      ...(output.items.length ? [v_flex().flex_none().pt(4).pb(PAD).child(this.heading(t, "Output", output).px(PAD)).child(this.outputs(t, output.items))] : []),
       ...(links.items.length ? [section(v_flex()).child(this.heading(t, "Links", links)).child(this.links(t, links.items))] : []),
       ...(folders.items.length ? [v_flex().flex_none().px(PAD).pt(4).pb(PAD).child(this.heading(t, "Folders", folders).px(0))
         .child(h_flex().w_full().flex_wrap().gap(6).children(folders.items.map((item, i) => this.folder(t, item, i))))] : []),

@@ -1,5 +1,6 @@
 import { appHome, exec, notify, run, spaces, writeTextFile } from "herdr";
 import { base64 } from "./base64.js";
+import { ACROSS } from "./view.js";
 
 const COPY_MOST = 30e6, PREVIEW_MOST = 3e6;
 const PART = 750000; // a multiple of 3, so its base64 joins up, and under the 1 MiB that writeTextFile takes
@@ -181,4 +182,7 @@ async function makePreview(machine, item) {
   PREVIEWS.turn++;
 }
 
-export const makePreviews = (machine, items) => Promise.all(items.map((item) => makePreview(machine, item)));
+// A row at a time, so that a slow machine finishes the first ones in time.
+export async function makePreviews(machine, items) {
+  for (let i = 0; i < items.length; i += ACROSS) await Promise.all(items.slice(i, i + ACROSS).map((item) => makePreview(machine, item)));
+}

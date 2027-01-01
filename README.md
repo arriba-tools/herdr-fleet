@@ -104,7 +104,7 @@ A profile that can't be read says why, with the `aws login` command when it is s
 
 Rest the pointer on an agent or helper for a second to list what it made in the last 7 days, newest first:
 
-- **Output:** images, PDFs, web pages, video and audio, with previews. The newest video always has a place, even when six pictures are newer.
+- **Output:** images, PDFs, web pages, video and audio, with previews. Scroll for more, up to 30. The newest video is always among the first six.
 - **Links:** the pages it named in its messages, such as pull requests, releases and gists. A pull request or issue shows its title, and its icon is green when open or CI passed, red when CI fails or changes are requested, yellow while CI runs, purple when merged and gray when closed.
 - **Folders:** the ones it wrote to. Point at one for its full path.
 

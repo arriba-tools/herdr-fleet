@@ -91,7 +91,7 @@ test("parseWrote groups files into output and folders", () => {
   assert.equal(w.root, "/Users/x/app");
   assert.deepEqual(w.output.items.map((f) => [f.name, f.where]), [["plot.png", "scratchpad"]], "one of each picture, the newest");
   const many = parseWrote(JSON.stringify({ home: "/h", scratch: [], links: [], files: Array.from({ length: 40 }, (_, i) => file(`/h/a/${i}.png`, 40 - i)) }), "/h");
-  assert.deepEqual([many.output.items.length, many.output.more, many.folders.items.length], [6, 34, 1]);
+  assert.deepEqual([many.output.items.length, many.output.more, many.folders.items.length], [30, 10, 1]);
   assert.equal(many.output.items[0].where, "~/a", "an agent at home has no folder of its own");
   const win = parseWrote(JSON.stringify({ home: "C:\\Users\\x", scratch: [], links: [], files: [file("D:\\app\\src\\a.png", 1)] }), "D:/app");
   assert.deepEqual([win.output.items[0].path, win.output.items[0].where, win.root], ["D:/app/src/a.png", "src", "D:/app"]);
@@ -106,8 +106,8 @@ test("parseWrote groups files into output and folders", () => {
 test("the newest video has a tile among newer pictures", () => {
   const shots = Array.from({ length: 9 }, (_, i) => `f${i}.png`);
   const names = (files) => parseWrote(JSON.stringify({ home: "/h", scratch: [], links: [], files: files.map((name, i) => ({ path: `/h/a/${name}`, at: 99 - i })) }), "/h").output.items.map((f) => f.name);
-  assert.deepEqual(names([...shots, "new.mp4", "old.mp4"]), [...shots.slice(0, 5), "new.mp4"]);
-  assert.deepEqual(names(["new.mp4", ...shots, "old.mp4"]), ["new.mp4", ...shots.slice(0, 5)], "one that is new enough stays in its place");
+  assert.deepEqual(names([...shots, "new.mp4", "old.mp4"]), [...shots.slice(0, 5), "new.mp4", ...shots.slice(5), "old.mp4"]);
+  assert.deepEqual(names(["new.mp4", ...shots, "old.mp4"]), ["new.mp4", ...shots, "old.mp4"], "one that is new enough stays in its place");
 });
 
 test("wrote.py finds the videos an agent leaves rendering in another folder", () => {

@@ -53,7 +53,8 @@ export function arrangeAgents(items, view, at) {
 
 export const ago = (ms) => (ms < 60000 ? "now" : ms < 3600000 ? `${Math.floor(ms / 60000)}m` : ms < 86400000 ? `${Math.floor(ms / 3600000)}h` : `${Math.floor(ms / 86400000)}d`);
 
-const SHOWN = { output: 6, links: 60, folders: 5 };
+const SHOWN = { output: 30, links: 60, folders: 5 };
+export const ACROSS = 3, IN_VIEW = 2 * ACROSS; // the outputs in a row, and those seen whole before scrolling
 const OUTPUT = /\.(png|jpe?g|gif|webp|svg|pdf|html?|mp4|mov|webm|mp3|wav|m4a)$/i;
 const VIDEO = /\.(mp4|mov|webm)$/i;
 const PICTURE = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -156,7 +157,7 @@ export function parseWrote(stdout, agentFolder, remote = false) {
     if (OUTPUT.test(name) && !output.has(one)) output.set(one, { path, name, where: pad ? "scratchpad" : shortPath(parent(path), home, cwd), at: f.at });
   }
   const outputs = [...output.values()], video = outputs.findIndex((f) => VIDEO.test(f.name));
-  if (video >= SHOWN.output) outputs.splice(SHOWN.output - 1, 0, ...outputs.splice(video, 1)); // its frames would crowd it out
+  if (video >= IN_VIEW) outputs.splice(IN_VIEW - 1, 0, ...outputs.splice(video, 1)); // its frames would crowd it out
   const first = (list, n) => ({ items: list.slice(0, n), more: Math.max(0, list.length - n) });
   return { root: slashes(agentFolder || j.home), output: first(outputs, SHOWN.output), links: first(links, SHOWN.links), folders: first([...folders].map((path) => ({ path, name: base(path) || "/" })), SHOWN.folders) };
 }
