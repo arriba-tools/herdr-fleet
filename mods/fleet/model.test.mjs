@@ -267,7 +267,7 @@ test("parseCredits takes the account's balance, else the key's own limit", () =>
 });
 
 test("wattsOf measures, else estimates from CPU use", () => {
-  assert.deepEqual([wattsOf({ all: 50, busy: 90 }, [1, 2]), wattsOf({ busy: 25 }, [20, 100]), wattsOf({ busy: 140, gpu: 10 }, [20, 100]), wattsOf({ busy: 25 }, undefined), wattsOf({}, [20, 100])].map((w) => w && Math.round(w * 10) / 10), [55, 40, 111, null, null]);
+  assert.deepEqual([wattsOf({ watts: 50, busy: 90 }, [1, 2]), wattsOf({ busy: 25 }, [20, 100]), wattsOf({ busy: 140, gpus: [{ watts: 10 }, {}] }, [20, 100]), wattsOf({ busy: 25 }, undefined), wattsOf({}, [20, 100])].map((w) => w && Math.round(w * 10) / 10), [55, 40, 111, null, null]);
 });
 
 test("utilityOf prefers a utility's own full service", () => {
@@ -275,6 +275,13 @@ test("utilityOf prefers a utility's own full service", () => {
   assert.deepEqual(utilityOf([row('"Power, Light Co"', "Delivery", "Investor Owned", 0.24), row("Cheap Energy", "Bundled", "Retail Power Marketer", 0.1), row('"Power, Light Co"', "Bundled", "Investor Owned", 0.356616)].join("\n")), { name: "Power, Light Co", rate: 0.3566 });
   assert.deepEqual(utilityOf(row("Cheap Energy", "Bundled", "Retail Power Marketer", 0.1738)), { name: "Cheap Energy", rate: 0.1738 });
   assert.deepEqual([utilityOf(""), utilityOf(undefined), utilityOf(row("X", "Bundled", "Municipal", 0))], [null, null, null]);
+});
+
+test("cpuSample keeps the watts that a machine and its GPUs report", () => {
+  const sample = (power, watts) => cpuSample({ cpu: { busy_percent: 5, cpus: 2 }, power, gpus: [{ name: "RTX", busy_percent: 1, memory: null, watts }] });
+  assert.equal(sample({ watts: 65.9 }, null).watts, 65.9);
+  assert.equal(sample(null, 7.5).gpus[0].watts, 7.5);
+  for (const none of [sample(null, null), sample(undefined, undefined)]) assert.deepEqual(["watts" in none, "watts" in none.gpus[0]], [false, false]);
 });
 
 test("monthlyCost takes the average draw, with time away as none", () => {

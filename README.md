@@ -6,7 +6,7 @@
 
 ## Install
 
-Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, 1.4 for its GPU too, or 1.8 for a laptop's battery. Then, on the computer running Herdr:
+Install [wait-arriba](https://github.com/arriba-tools/wait) 1.2 or later on each machine whose CPU you want to see, 1.4 for its GPU too, 1.8 for a laptop's battery, or 1.9 for the watts that it measures. Then, on the computer running Herdr:
 
 ```sh
 git clone https://github.com/arriba-tools/herdr-fleet
@@ -71,7 +71,7 @@ In `~/.config/herdr-app/fleet-power.json`:
 { "rate": 0.36, "plan": "tier 2, with tax", "machines": { "build-box": [14, 100] } }
 ```
 
-Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
+Set the price in Fleet's settings: a ZIP code fills in the average that its utility charged homes in 2024, from [OpenEI's table](https://data.openei.org/submissions/8563), which Fleet downloads and searches here. Type over it with the price on your bill, which is often higher for what you use last. The file has it as `rate`, in dollars. A Mac measures its own draw, as does another laptop while on battery. Any other machine needs its watts when idle and when every CPU is busy, and Fleet estimates its draw in between, plus what an NVIDIA card reports. A plug-in power meter gives the best numbers; `here` names the computer running Herdr. The month assumes the average of the last 30 days that Fleet watched, with a machine that was off or away using nothing.
 
 ### EC2
 
@@ -181,7 +181,6 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |
 | requests to OpenRouter for the balance of each account in `fleet-credits.json` | every 10 min |
-| `python3` on Macs and `nvidia-smi` elsewhere, for the watts | every minute, while Herdr is visible and `fleet-power.json` has a price |
 | `jira-arriba inbox read` | when you open or dismiss an issue in the list |
 | `aws ec2 describe-instances` for each picked profile | every 5 min |
 | `aws sts get-caller-identity` for each picked profile, then `aws ce get-cost-and-usage` for each AWS account, $0.01 each | every 6 h, while EC2 cost is shown |
