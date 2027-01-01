@@ -638,6 +638,20 @@ export function agentNotices(agents, read = {}) {
   })).filter((n) => read[n.address] !== n.id).sort((a, b) => b.at - a.at);
 }
 
+const WORKED = 3; // an agent that names a pull request less often may only have listed it
+// The agent that knows a pull request best: one that worked on it, then one in a clone of its repository, the one
+// that names it most, one that is free, and the one that changed last. `near` is what finder.py found, by address.
+// One that waits for your answer can't take a message.
+export function bestAgent(agents, near, number) {
+  const titled = new RegExp(`(^|\\D)${number}(\\D|$)`);
+  const score = (a) => [titled.test(a.title ?? "") || near[a.address].named >= WORKED, near[a.address].clone, titled.test(a.title ?? ""), near[a.address].named, a.status !== "working", a.since ?? 0].map(Number);
+  const fits = agents.filter((a) => a.status !== "blocked" && (near[a.address]?.clone || near[a.address]?.named)).map((a) => ({ a, by: score(a) }));
+  const best = fits.sort((x, y) => { const i = x.by.findIndex((v, i) => v !== y.by[i]); return i < 0 ? 0 : y.by[i] - x.by[i]; })[0]?.a;
+  if (!best) return null;
+  const title = best.pane_name || best.title?.replace(/^\W+/, "").trim() || best.address;
+  return { address: best.address, name: best.space_name || title, title };
+}
+
 const AUTHOR = "author{login __typename}";
 const COMMENTS = `comments(last:10){nodes{${AUTHOR} createdAt bodyText url}}`;
 const THREAD = `__typename ... on PullRequest{state isDraft headRefOid viewerDidAuthor viewerLatestReview{state commit{oid}} viewerLatestReviewRequest{id} mergeStateStatus baseRefName early:comments(first:5){nodes{author{login}}} ${AUTHOR} createdAt mergedAt mergedBy{login} reviewDecision additions deletions bodyText ${COMMENTS} reviews(last:10){nodes{${AUTHOR} submittedAt state bodyText url comments(first:10){nodes{bodyText url}}}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}} ... on Issue{state ${AUTHOR} createdAt bodyText ${COMMENTS}}`;
@@ -679,12 +693,12 @@ function approveThenMerge(p, repo) {
 }
 
 // What else you can ask for on an open pull request: a review where CodeRabbit is at work, a rebase of
-// Dependabot's, and another run of checks that failed.
+// Dependabot's, another run of checks that failed, and an agent to look into them.
 function askable(p, permission) {
   if (p.__typename !== "PullRequest" || p.state !== "OPEN") return [];
   const write = canWrite(permission), checks = CHECKS[p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state];
   const rabbit = [p.early, p.comments, p.reviews].some((list) => list?.nodes.some((x) => x.author?.login === "coderabbitai"));
-  return [rabbit && "rabbit", write && p.author?.login === "dependabot" && "rebase", write && checks === "failed" && "rerun"].filter(Boolean);
+  return [rabbit && "rabbit", write && p.author?.login === "dependabot" && "rebase", write && checks === "failed" && "rerun", checks === "failed" && "look"].filter(Boolean);
 }
 
 // The answer to threadsQuery, as each item's {status, facts, updates, detail, link, approve, merge, both, more, head, unsure}, in order; {} for

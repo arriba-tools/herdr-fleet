@@ -2,12 +2,13 @@ import { div, svg } from "gpui-kit";
 import { Scrollbar, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared, window } from "herdr";
 import { AGENTS, agentList, dismissAgents } from "./agents.js";
+import { agentFor, findAgent } from "./finder.js";
 import { GITHUB, act, markAllRead, refresh, toAsk } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
 import { later } from "./later.js";
 import { MATTERMOST, markChannelsRead } from "./mattermost.js";
 import { openSignIn } from "./signin.js";
-import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, visits, noticeKey, see, unseen } from "./model.js";
+import { JIRA_ROLES, JIRA_SPANS, age, groupNotifications, initials, machineOf, visits, noticeKey, see, unseen } from "./model.js";
 
 const ROW_H = 28;
 const HEAD_H = 38;
@@ -191,24 +192,35 @@ function progress({ step, now }, what = "") {
 }
 
 const GAP = 6, PROGRESS_W = 104;
-// A pull request's buttons. Once you pick one the others hide, but keep their place, so that the picked
-// one stays under the pointer; then the whole place shows the progress and takes any more clicks.
+const fits = (label) => Math.min(190, 20 + Math.ceil(5.9 * label.length));
+// A pull request's buttons. Once you pick one the others hide, but those after it keep their place, so that
+// it stays under the pointer while it grows to the left; then the whole place shows the progress and takes any more clicks.
 function actButtons(view, t, n, buttons) {
   const doing = GITHUB.acting.get(n.id), width = buttons.reduce((sum, b) => sum + b.width + GAP, -GAP);
   const picked = view.sure?.id === n.id ? buttons.find((b) => b.kind === view.sure.kind && b.head === view.sure.head) : null;
-  return h_flex().id(`acts-${n.id}`).w(doing ? Math.max(width, PROGRESS_W) : width).flex_none().gap(GAP).justify_end().on_click((_e, cx) => cx.stop_propagation())
-    .children(doing ? [progress(doing)] : buttons.map((b) => (picked && b !== picked ? div().w(b.width).flex_none() : actButton(view, n, b, b === picked, buttons))));
+  const wide = picked ? Math.max(picked.width, fits(picked.labels.sure)) : 0;
+  return h_flex().id(`acts-${n.id}`).w(Math.max(width, doing ? Math.max(PROGRESS_W, fits(doing.now) + 24) : wide)).flex_none().gap(GAP).justify_end().on_click((_e, cx) => cx.stop_propagation())
+    .children(doing ? [progress(doing)] : (picked ? buttons.slice(buttons.indexOf(picked)) : buttons)
+      .map((b) => (picked && b !== picked ? div().w(b.width).flex_none() : actButton(view, n, picked ? { ...b, width: wide } : b, b === picked, buttons))));
 }
 
+const LOOKS = "looks for the cause and tells you before it changes anything.";
 // Behind the row's three dots, which count as the first click.
 function moreActs(n) {
-  const name = `${place(n)} ${number(n)}`;
+  const name = `${place(n)} ${number(n)}`, agent = agentFor(n);
+  const where = agent?.address && (machineOf(agent.address) ?? "this Mac");
   const all = {
-    rabbit: { width: 104, label: "Ask CodeRabbit", tip: `Ask CodeRabbit to review what changed in ${name} since its last review, in a comment from you` },
+    look: { width: 74, label: "Investigate", method: agent,
+      sure: agent?.address ? `Ask ${agent.name}?` : agent ? "Start an agent?" : agent === null ? "No copy of it here" : "Finding an agent…",
+      tip: `Ask the agent that knows it best why the checks of ${name} fail`,
+      surer: agent?.address ? `Click again to send it to "${agent.title}" on ${where}. It ${LOOKS}`
+        : agent ? `No open agent knows ${name}. Click again to start one in ${agent.folder}. It ${LOOKS}`
+          : agent === null ? "No agent knows it, and there is no clone of its repository beside your terminals' folders" : "Looking on every machine" },
+    rabbit: { width: 56, label: "Review", tip: `Ask CodeRabbit to review what changed in ${name} since its last review, in a comment from you` },
     rebase: { width: 64, label: "Rebase", tip: `Ask Dependabot to rebase ${name}, in a comment from you` },
     rerun: { width: 124, label: "Re-run failed checks", tip: `Run the failed checks of ${name} again` },
   };
-  return toAsk(n).map((kind) => ({ kind, head: n.head, color: BLUE, width: all[kind].width, labels: { ask: all[kind].label }, tip: all[kind].tip, once: true }));
+  return toAsk(n).map((kind) => ({ kind, head: n.head, color: BLUE, width: all[kind].width, labels: { ask: all[kind].label, sure: all[kind].sure }, tip: all[kind].tip, sure: all[kind].surer, method: all[kind].method, once: !all[kind].sure }));
 }
 
 // Takes a second click to act. A double click doesn't count as one.
@@ -218,6 +230,8 @@ function actButton(view, n, { kind, head, method, color, width, labels, tip, sur
       const asked = view.sure = { id: n.id, kind, head, at: Date.now() };
       GITHUB.declined = null;
       cx.timer.after(SURE_MS, (cx) => { if (view.sure === asked) { view.sure = null; cx.notify(); } });
+    } else if (kind === "look" && !method) {
+      return;
     } else if (once || Date.now() - view.sure.at > DOUBLE_MS) {
       view.sure = view.more = null;
       view.doing = { ...view.doing, [n.id]: buttons }; // the same place until it is done
@@ -284,7 +298,7 @@ function notice(view, t, site, n, group, now) {
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
     .child(h_flex().w(!hot ? 28 : 20 + (n.link ? 24 : 0) + (more.length ? 24 : 0)).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
       .children(!hot ? [age(n.at, now)] : [
-        ...(more.length ? [icon(t, `more-${n.id}`, "mods/fleet/more.svg", opened ? "Back" : "More", (cx) => { view.more = opened ? null : n.id; view.sure = null; cx.notify(); }, opened)] : []),
+        ...(more.length ? [icon(t, `more-${n.id}`, "mods/fleet/more.svg", opened ? "Back" : "More", (cx) => { view.more = opened ? null : n.id; view.sure = null; if (!opened && more.some((b) => b.kind === "look")) findAgent(n, () => { GITHUB.turn++; }); cx.notify(); }, opened)] : []),
         ...(n.link ? [icon(t, `copy-${n.id}`, view.copied === n.id ? "mods/workspace-chrome/check.svg" : "mods/fleet/copy.svg", view.copied === n.id ? "Copied" : "Copy link", (cx) => copyLink(view, cx, n))] : []),
         icon(t, `read-${n.id}`, "mods/fleet/dismiss.svg", site.go ? "Dismiss" : "Mark read without opening", () => read(site, [n]))]));
 }

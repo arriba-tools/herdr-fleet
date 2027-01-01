@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -459,7 +463,7 @@ test("parseThreads gives each thread's state and what others did since you read 
     both("ADMIN", "BLOCKED", "SUCCESS", { viewerDidAuthor: true }), both("ADMIN", "CLEAN", "SUCCESS", review("APPROVED", "abc"))], Array(7).fill(null));
   const more = (permission, extra) => read(permission, { commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] }, ...extra }).more;
   const from = (login) => ({ nodes: [{ ...comment(login, old, "x"), bodyText: "x" }] });
-  assert.deepEqual([more("WRITE", { author: who("dependabot", "Bot"), early: from("coderabbitai") }), more("READ", { author: who("dependabot", "Bot"), comments: from("coderabbitai") }), more("WRITE"), more("WRITE", { state: "MERGED", early: from("coderabbitai") })], [["rabbit", "rebase", "rerun"], ["rabbit"], ["rerun"], []]);
+  assert.deepEqual([more("WRITE", { author: who("dependabot", "Bot"), early: from("coderabbitai") }), more("READ", { author: who("dependabot", "Bot"), comments: from("coderabbitai") }), more("WRITE"), more("WRITE", { state: "MERGED", early: from("coderabbitai") })], [["rabbit", "rebase", "rerun", "look"], ["rabbit", "look"], ["rerun", "look"], []]);
   assert.deepEqual([d.more, read("WRITE", { headRefOid: "abc" }).head], [[], "abc"]);
   assert.deepEqual([read("ADMIN", { mergeStateStatus: "UNKNOWN" }).unsure, read("ADMIN", { mergeStateStatus: "CLEAN" }).unsure], [true, false]);
 });
@@ -610,4 +614,33 @@ test("groupNotifications puts what needs you first and releases last, leaving ou
   assert.deepEqual(groupNotifications([n(1, "mentioned")]).map((g) => g.brief), ["1 needs you"]);
   assert.deepEqual(groupNotifications([{ ...n(1, "commented", "Jira"), group: "comments" }, { ...n(2, "mentioned you", "Jira"), loud: true }]).map((g) => [g.brief, g.items[0].id]), [["1 needs you", 2], ["1 comment", 1]]);
   assert.deepEqual(groupNotifications([]), []);
+});
+
+test("bestAgent picks the agent that knows a pull request best", () => {
+  const agent = (address, extra = {}) => ({ address, status: "idle", title: address, space_name: "", since: 1, ...extra });
+  const pick = (list, near) => bestAgent(list, near, "25")?.address ?? null;
+  const at = (clone, named) => ({ clone, named });
+  assert.equal(pick([agent("a"), agent("b")], { a: at(false, 1), b: at(true, 0) }), "b", "its folder is the repository");
+  assert.equal(pick([agent("a"), agent("b")], { a: at(true, 0), b: at(false, 18) }), "b", "it worked on it from another folder");
+  assert.equal(pick([agent("a"), agent("b")], { a: at(true, 2), b: at(true, 9) }), "b", "it names the pull request more");
+  assert.equal(pick([agent("a"), agent("b", { title: "app PR 25 comment" }), agent("c", { title: "app PR 250" })], { a: at(true, 9), b: at(true, 1), c: at(true, 9) }), "b", "its title has the number");
+  assert.equal(pick([agent("a", { status: "working", since: 9 }), agent("b")], { a: at(true, 0), b: at(true, 0) }), "b", "it is free");
+  assert.equal(pick([agent("a", { status: "blocked" }), agent("b")], { a: at(true, 9), b: at(false, 1) }), "b", "the other waits for an answer");
+  assert.equal(pick([agent("a"), agent("b")], { a: at(false, 0) }), null);
+  assert.deepEqual(bestAgent([agent("m/t1", { title: "✳ Fix it", space_name: "app" })], { "m/t1": at(true, 0) }, "25"), { address: "m/t1", name: "app", title: "Fix it" });
+});
+
+test("finder.py tells which agents are in a clone and name the pull request", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "finder-test-"));
+  const put = (file, body) => { fs.mkdirSync(path.dirname(path.join(home, file)), { recursive: true }); fs.writeFileSync(path.join(home, file), body); };
+  const clone = (name, url) => { execFileSync("git", ["init", "-q", path.join(home, name)]); execFileSync("git", ["-C", path.join(home, name), "remote", "add", "upstream", url]); return path.join(home, name); };
+  put(".claude/sessions/7.json", JSON.stringify({ sessionId: "s7", name: "one" }));
+  put(".claude/projects/-app/s7.jsonl", "see https://github.com/o/app/pull/25/files\nhttps://github.com/o/app/pull/250 https://github.com/o/app/pull/25\nhttps://github.com/o/app/pull/25");
+  const agents = [
+    { address: "t1", pid: 7, cwd: clone("app", "git@github.com:O/App.git"), title: "" },
+    { address: "t2", pid: 8, cwd: clone("app2", "https://github.com/o/app2"), title: "one" },
+    { address: "t3", pid: 9, cwd: path.join(home, "gone"), title: "two" },
+  ];
+  const out = execFileSync("python3", [new URL("finder.py", import.meta.url).pathname, JSON.stringify({ repo: "o/app", number: "25", agents, folders: [path.join(home, "app2")] })], { env: { ...process.env, HOME: home }, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(out), { agents: { t1: { clone: true, named: 3 }, t2: { clone: false, named: 3 }, t3: { clone: false, named: 0 } }, folder: path.join(home, "app") }, "the clone beside app2");
 });

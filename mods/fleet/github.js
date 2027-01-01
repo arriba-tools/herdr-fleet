@@ -1,4 +1,4 @@
-import { exec } from "herdr";
+import { exec, run, spaces } from "herdr";
 import { later } from "./later.js";
 import { parseNotifications, parseThreads, threadsQuery } from "./model.js";
 
@@ -99,7 +99,22 @@ const SAID = {
   approve: ["Approving", "Approved", "approve"], merge: ["Merging", "Merged", "merge"], both: ["Approving", "Merged", "approve"],
   rabbit: ["Asking CodeRabbit", "Asked CodeRabbit", "ask CodeRabbit about"], rebase: ["Asking Dependabot", "Asked for a rebase", "ask for a rebase of"], rerun: ["Starting the checks", "Checks started", "re-run the checks of"],
 };
+const said = (kind, how) => (kind !== "look" ? SAID[kind] : how.folder ? ["Starting an agent", "Started an agent", "start an agent for"] : [`Asking ${how.name}`, `Asked ${how.name}`, `ask ${how.name} about`]);
 const ACTS = {
+  // Claude Code takes a message while it works. hc waits for a draft of yours, and won't type into a dialog.
+  look: async (at, _head, { address, folder }) => {
+    const [, owner, name, , number] = at.split("/");
+    const text = `The checks of https://github.com/${owner}/${name}/pull/${number} failed. Find the cause, then tell me what it is and the fix you suggest, before you change anything.`;
+    if (folder) {
+      const space = spaces().find((s) => !s.machine && s.folder === folder);
+      await run(space ? "tab.new" : "space.new", { ...(space ? { space: space.id } : {}), folder, argv: ["claude"], task: text, focus: false });
+      return { code: 0 };
+    }
+    const r = await exec("hc", ["send", address, text], { timeout: 180000 }).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+    let why = r.stderr || r.stdout;
+    try { why = JSON.parse(why).error.message; } catch {}
+    return { ...r, stderr: why };
+  },
   rabbit: (at) => comment(at, "@coderabbitai review"),
   rebase: (at) => comment(at, "@dependabot rebase"),
   rerun: async (at, head) => {
@@ -127,33 +142,33 @@ const ACTS = {
   },
 };
 
-// Approves or merges a pull request, or does both, at `head`, the commit the list showed. One that changed since is
-// left alone, for you to look at again.
-export function act(n, kind, head, method) {
+// Does one of ACTS to a pull request at `head`, the commit the list showed. One that changed since is left alone, for
+// you to look at again. `how` is the way to merge it, or the agent to ask.
+export function act(n, kind, head, how) {
   if (GITHUB.acting.has(n.id)) return;
   const say = (now) => { GITHUB.acting.set(n.id, { name: `${n.repo.split("/").pop()} #${n.number}`, step: "busy", now }); GITHUB.turn++; };
   GITHUB.declined = null;
-  say(SAID[kind][0]);
+  say(said(kind, how)[0]);
   later(async (cx) => {
-    if (!(await send(cx, n, kind, head, method, say))) return;
+    if (!(await send(cx, n, kind, head, how, say))) return;
     await cx.sleep(DONE_MS);
     await finish(n, kind);
   });
 }
 
-async function send(cx, n, kind, head, method, say) {
+async function send(cx, n, kind, head, how, say) {
   const at = `repos/${n.repo}/pulls/${n.number}`;
   const now = await gh(at, "--jq", '"\\(.state) \\(.head.sha)"');
   const [state, sha] = String(now.stdout ?? "").trim().split(" ");
-  let can = `can't ${SAID[kind][2]}`;
+  let can = `can't ${said(kind, how)[2]}`;
   let why = now.code !== 0 ? failure(now) : state !== "open" ? "it is closed" : sha !== head ? "it has new commits since you looked" : null;
   if (!why) {
-    const r = await ACTS[kind](at, head, method, cx, say);
+    const r = await Promise.resolve(ACTS[kind](at, head, how, cx, say)).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
     if (r.code !== 0) why = failure(r);
     if (r.approved) can = "approved, but can't merge";
   }
   if (why) GITHUB.declined = `${can} ${n.repo.split("/").pop()} #${n.number}: ${why}`;
-  if (why) GITHUB.acting.delete(n.id); else GITHUB.acting.set(n.id, { ...GITHUB.acting.get(n.id), step: "done", now: SAID[kind][1] });
+  if (why) GITHUB.acting.delete(n.id); else GITHUB.acting.set(n.id, { ...GITHUB.acting.get(n.id), step: "done", now: said(kind, how)[1] });
   GITHUB.turn++;
   await refresh(n, true);
   return !why;
@@ -169,7 +184,7 @@ export const toAsk = (n) => (n.more ?? []).filter((kind) => Date.now() - (asked.
 // does one that you asked something for.
 async function finish(n, kind) {
   if (latest(n).unsure) await refresh(n, true);
-  if (["rabbit", "rebase", "rerun"].includes(kind)) asked.set(askKey(n, kind), Date.now());
+  if (["look", "rabbit", "rebase", "rerun"].includes(kind)) asked.set(askKey(n, kind), Date.now());
   else if (kind !== "approve" || !latest(n).merge) await markRead(n.id);
   GITHUB.acting.delete(n.id);
   GITHUB.turn++;

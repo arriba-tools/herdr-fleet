@@ -169,9 +169,10 @@ All of them act on the commit you were shown. If someone has pushed since, nothi
 
 The three dots beside the buttons, when there are any, swap them for what else you can ask for, each with one click:
 
-- **Ask CodeRabbit:** comments `@coderabbitai review` as you, where CodeRabbit is at work, for a review of what changed since its last one.
+- **Review:** comments `@coderabbitai review` as you, where CodeRabbit is at work, for a review of what changed since its last one.
 - **Rebase:** comments `@dependabot rebase` as you, on a pull request of Dependabot's that you can write to.
 - **Re-run failed checks:** starts the failed jobs of its GitHub Actions runs again.
+- **Investigate:** asks an agent why the checks failed, and to tell you before it changes anything. The first click shows who gets it. That is the open agent whose title or transcript names the pull request, then one in a clone of its repository, on any machine. One that is waiting for your answer is passed over. With none, it offers to start `claude` in a clone on this Mac, in the background.
 
 The row stays, and one that you used isn't offered again for 10 minutes or until the next commit.
 
@@ -194,6 +195,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes, every 2 min for open pull requests, and when the pointer rests on one |
 | `gh api` to approve or merge a pull request | when you click its button twice |
 | `gh api` to comment on a pull request or start its failed checks again | when you click its button |
+| `mods/fleet/finder.py` on each machine with an open agent | when you open the ⋯ of a pull request with failed checks |
 | `jira-arriba auth status`, `jira-arriba auth token` and one Jira search with `curl` | every 2 min, while Herdr is visible |
 | requests to your Mattermost server for its channels, and the messages of those with something new | every 2 min once you sign in |
 | requests to OpenRouter for the balance of each account in `fleet-credits.json` | every 10 min |
