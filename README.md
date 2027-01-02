@@ -167,7 +167,7 @@ An open pull request has a green check when all of its checks passed, a red cros
 
 All of them act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.
 
-**Unread** and **Read** at the foot of the GitHub list choose what it shows. Read ones are those among your newest 50 notifications, in a group of their own under the unread ones. The bar counts only unread ones.
+**Unread** and **Read** at the foot of the GitHub list choose what it shows. Read ones are those among your newest 50 notifications, in a group of their own under the unread ones. **Open**, **Merged** and **Closed** hide pull requests and issues in that state; a draft counts as open, and a release always shows. The bar counts every unread one.
 
 The three dots beside the buttons, when there are any, swap them for what else you can ask for, each with one click:
 

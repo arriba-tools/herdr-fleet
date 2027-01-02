@@ -905,11 +905,18 @@ const NOTICES = [
 const SEEN_KEPT = 300;
 export const noticeKey = (n) => `${n.id}@${n.at}`;
 
-// Whether GitHub's list shows unread notifications, read ones or both. Turning off the only one shows the other.
-export const readView = (saved) => ({ unread: saved?.unread ?? true, read: saved?.read ?? false });
+// What GitHub's list shows, in groups of which one is always on: turning off the last of a group turns on its others.
+const VIEW = [{ unread: true, read: false }, { open: true, merged: true, closed: true }];
+export const readView = (saved) => Object.fromEntries(VIEW.flatMap(Object.entries).map(([key, on]) => [key, saved?.[key] ?? on]));
 export function toggleView(view, key) {
-  const next = { ...view, [key]: !view[key] };
-  return next.unread || next.read ? next : { unread: key !== "unread", read: key !== "read" };
+  const group = Object.keys(VIEW.find((g) => key in g)), next = { ...view, [key]: !view[key] };
+  return group.some((k) => next[k]) ? next : { ...next, ...Object.fromEntries(group.map((k) => [k, k !== key])) };
+}
+
+// Whether a pull request or issue is open, merged or closed; null for what has no such state or isn't read yet.
+export function stateOf({ type, status }) {
+  const state = status?.state;
+  return state === "draft" ? "open" : state === "merged" && type === "Issue" ? "closed" : ["open", "merged", "closed"].includes(state) ? state : null;
 }
 
 // The notifications not among the `seen` keys; none before there is any record.

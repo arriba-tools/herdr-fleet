@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, readView, toggleView, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, readView, stateOf, toggleView, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -659,8 +659,17 @@ test("fleetPoints adds up the machines' CPU use by their CPUs", () => {
   assert.deepEqual(fleetPoints(cards, new Map(), samples), []);
 });
 
-test("toggleView never hides both the unread and the read notifications", () => {
-  const first = readView(undefined), both = toggleView(first, "read");
-  assert.deepEqual([first, both, toggleView(both, "unread")], [{ unread: true, read: false }, { unread: true, read: true }, { unread: false, read: true }]);
-  assert.deepEqual([toggleView(first, "unread"), toggleView({ unread: false, read: true }, "read")], [{ unread: false, read: true }, { unread: true, read: false }]);
+test("toggleView keeps one of each group on", () => {
+  const on = (view) => Object.keys(view).filter((k) => view[k]).join(" ");
+  const click = (...keys) => on(keys.reduce(toggleView, readView({ old: true })));
+  assert.deepEqual([click(), click("read"), click("read", "unread"), click("unread"), click("unread", "read")],
+    ["unread open merged closed", "unread read open merged closed", "read open merged closed", "read open merged closed", "unread open merged closed"]);
+  assert.deepEqual([click("merged"), click("merged", "closed"), click("merged", "closed", "open")], ["unread open closed", "unread open", "unread merged closed"]);
+  assert.equal(on(readView({ read: true, merged: false })), "unread read open closed");
+});
+
+test("stateOf tells open, merged and closed apart", () => {
+  const of = (type, state) => stateOf({ type, status: state && { state } });
+  assert.deepEqual([of("PullRequest", "open"), of("PullRequest", "draft"), of("PullRequest", "merged"), of("PullRequest", "closed"), of("Issue", "open"), of("Issue", "merged"), of("Release"), of("Agent", "blocked")],
+    ["open", "open", "merged", "closed", "open", "closed", null, null]);
 });
