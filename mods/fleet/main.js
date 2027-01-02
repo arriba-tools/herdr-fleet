@@ -608,28 +608,31 @@ export default class Fleet extends View {
       .child(wait ? this.progress(t, j) : div().flex_none().text_size(11).text_color(t.dim).child(span(j.secs)));
   }
 
-  // A slim card's top right: CPU use, after a bar for each of its last minutes.
+  // A slim card's top right: CPU use, after a bar for each of its last minutes, with GPU use hanging below.
   cpuNow(t, m, s) {
     const count = Math.max(6, Math.floor((this.inside - 236) / 4)); // beside a name and five dots
-    return h_flex().flex_none().gap(6).items_center().child(this.bars(t, HISTORY.get(m.name) ?? [], "cpu", t.accent, count, 16))
+    const points = HISTORY.get(m.name) ?? [];
+    return h_flex().flex_none().gap(6).items_center()
+      .child(v_flex().id(`past-${m.name ?? ""}`).flex_none().gap(1).tooltip(`CPU use up, red from 90%, and GPU use down, for each of the last ${count} minutes`)
+        .child(this.bars(t, points, "cpu", t.accent, count, 11)).child(this.bars(t, points, "gpu", t.ansi5, count, 8, true)))
       .child(h_flex().w(34).flex_none().justify_end().font_semibold().text_size(13).text_color(Math.round(s.busy) >= 90 ? t.blocked : t.foreground).child(pct(s.busy)));
   }
 
   // Its second line: the power, then the other numbers.
   line(t, m, s, key) {
-    const gpus = s.gpus ?? [];
-    const item = (name, value, tip) => h_flex().id(`${name}-${key}`).w(SLOTS[name]).flex_none().gap(4).items_center().tooltip(tip).when(name === "DISK", (el) => el.justify_end())
+    const gpus = s.gpus ?? [], tight = s.battery?.state === "on battery"; // no room to line up with the other cards
+    const item = (name, value, tip) => h_flex().id(`${name}-${key}`).when(!tight, (el) => el.w(SLOTS[name])).flex_none().gap(4).items_center().tooltip(tip).when(name === "DISK", (el) => el.justify_end())
       .child(div().text_size(10.5).text_color(t.dim).child(name))
       .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value)));
-    return h_flex().id(`line-${key}`).h(16).gap(8).items_center().children(this.power(t, m, key))
-      .when(s.battery?.state === "on battery", (el) => el.child(this.battery(t, s.battery, key, true))).child(div().flex_1())
-      .child(h_flex().flex_none().child(item("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpusTip(gpus))).child(item("MEM", s.mem, "Memory in use, red from 90%"))
+    return h_flex().id(`line-${key}`).h(16).gap(tight ? 6 : 8).items_center().children(this.power(t, m, key))
+      .when(tight, (el) => el.child(this.battery(t, s.battery, key, true))).child(div().flex_1())
+      .child(h_flex().flex_none().when(tight, (el) => el.gap(6)).child(item("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpusTip(gpus))).child(item("MEM", s.mem, "Memory in use, red from 90%"))
         .child(item("DISK", s.disk?.used, s.disk ? diskTip(s.disk) : NO_DISK)));
   }
 
-  bars(t, points, key, color, count, height) {
-    return h_flex().h(height).flex_none().gap(1).items_end().bg(t.raised)
-      .children(chartBars(points, key, count).map((v) => div().w(3).flex_none().h(v == null ? 0 : Math.max(1, Math.round((v / 100) * height))).bg(v >= 90 ? t.blocked : color)));
+  bars(t, points, key, color, count, height, down = false) {
+    return h_flex().h(height).flex_none().gap(1).when(down, (el) => el.items_start()).when(!down, (el) => el.items_end()).bg(t.raised)
+      .children(chartBars(points, key, count).map((v) => div().w(3).flex_none().h(v == null ? 0 : Math.max(1, Math.round((v / 100) * height))).bg(v >= 90 && !down ? t.blocked : color)));
   }
 
   // Lit while turbo boost is on. A click switches it on Windows; Linux leaves that to an administrator.

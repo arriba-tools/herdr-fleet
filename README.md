@@ -34,7 +34,7 @@ Run it again after pulling. The other scripts below are optional.
 
 ## Fleet
 
-Each machine is a slim card of two lines: its name, a bolt that is lit while its processor's [turbo boost](#turbo-boost) is on, a dot for each agent, and its CPU use after a bar for each of its last minutes; then its power, GPU, memory and disk. A laptop that runs on its battery shows that too. Point at the name for the rest, or click it for the full card, which the **Cards** setting makes the usual one:
+Each machine is a slim card of two lines: its name, a bolt that is lit while its processor's [turbo boost](#turbo-boost) is on, a dot for each agent, and its CPU use after a bar for each of its last minutes, with its GPU use hanging below; then its power, GPU, memory and disk. A laptop that runs on its battery shows that too. Point at the name for the rest, or click it for the full card, which the **Cards** setting makes the usual one:
 
 - **Header:** a green dot when hc is connected, the name, and its power.
 - **Gauges:** CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the home folder's disk is, all red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The bars start over when Herdr does.
