@@ -3,7 +3,7 @@ import { Scrollbar, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, openOverlay, props, run, setShared, settings, shared, window } from "herdr";
 import { AGENTS, agentList, dismissAgents } from "./agents.js";
 import { agentFor, findAgent } from "./finder.js";
-import { GITHUB, act, markAllRead, refresh, toAsk } from "./github.js";
+import { GITHUB, act, githubView, markAllRead, refresh, toAsk, toggleGithub } from "./github.js";
 import { JIRA, jiraList, markJiraRead, setView, view as jiraView } from "./jira.js";
 import { later } from "./later.js";
 import { MATTERMOST, markChannelsRead } from "./mattermost.js";
@@ -27,7 +27,8 @@ const ICONS = { PullRequest: "pull-request", Issue: "issue", Release: "release",
 const SITES = {
   agents: { name: "Agents", logo: "icons/agent.svg", at: AGENTS, list: agentList, quiet: "none waiting", read: dismissAgents,
     go: (n) => { run("agent.focus", { terminal: n.address }); closeList(); } },
-  github: { name: "GitHub", logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.map((n) => n.id)) },
+  github: { name: "GitHub", logo: "icons/gh.svg", at: GITHUB, list: () => GITHUB.list, url: () => "https://github.com/notifications", read: (items) => markAllRead(items.filter((n) => !n.read).map((n) => n.id)),
+    old: () => (githubView().read ? (GITHUB.old ?? []).filter((n) => !GITHUB.list?.some((m) => m.id === n.id)) : []) },
   jira: { name: "Jira", logo: "mods/fleet/jira.svg", at: JIRA, list: jiraList, url: () => `https://${JIRA.site}/jira/your-work`, read: markJiraRead },
   mattermost: { name: "Mattermost", logo: "mods/fleet/mattermost.svg", at: MATTERMOST, list: () => MATTERMOST.list, url: () => MATTERMOST.url, read: markChannelsRead },
 };
@@ -126,7 +127,7 @@ function siteButton(view, t, id) {
   const top = urgent ?? fresh[0] ?? groups[0]?.items[0];
   const tint = urgent ? t.blocked : t.accent;
   const dim = fresh.length ? t.foreground : t.dim;
-  const lists = Boolean(top) || (id === "jira" && Boolean(list)); // Jira's list also holds its filters
+  const lists = Boolean(top) || (["github", "jira"].includes(id) && Boolean(list)); // their lists also hold filters
   return h_flex().id(`bar-${id}`).relative().min_w(0).overflow_hidden().h(24).px(6).gap(10).items_center().rounded(6).when(lists || Boolean(site.url), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
     .when(Boolean(top), (el) => el.flex_1())
     .when(!lists && Boolean(site.url), (el) => el.tooltip(site.at.signedOut ? `Sign in to ${site.name}` : `Open ${site.name}`))
@@ -296,11 +297,11 @@ function notice(view, t, site, n, group, now) {
     .children(buttons.length ? [actButtons(view, t, n, buttons)] : [])
     .when(group !== "releases" && !buttons.length, (el) => el.child(div().flex_none().max_w(150).truncate().text_size(11).text_color(t.dim).child(n.reason)))
     .when(updates > 1, (el) => el.child(div().flex_none().text_size(11).text_color(t.muted).child(`+${updates - 1}`)))
-    .child(h_flex().w(!hot ? 28 : 20 + (n.link ? 24 : 0) + (more.length ? 24 : 0)).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
+    .child(h_flex().w(!hot ? 28 : Math.max(28, (n.read ? 0 : 20) + (n.link ? 24 : 0) + (more.length ? 24 : 0))).flex_none().justify_end().gap(4).text_size(11).text_color(t.dim)
       .children(!hot ? [age(n.at, now)] : [
         ...(more.length ? [icon(t, `more-${n.id}`, "mods/fleet/more.svg", opened ? "Back" : "More", (cx) => { view.more = opened ? null : n.id; view.sure = null; if (!opened && more.some((b) => b.kind === "look")) findAgent(n, () => { GITHUB.turn++; }); cx.notify(); }, opened)] : []),
         ...(n.link ? [icon(t, `copy-${n.id}`, view.copied === n.id ? "mods/workspace-chrome/check.svg" : "mods/fleet/copy.svg", view.copied === n.id ? "Copied" : "Copy link", (cx) => copyLink(view, cx, n))] : []),
-        icon(t, `read-${n.id}`, "mods/fleet/dismiss.svg", site.go ? "Dismiss" : "Mark read without opening", () => read(site, [n]))]));
+        ...(n.read ? [] : [icon(t, `read-${n.id}`, "mods/fleet/dismiss.svg", site.go ? "Dismiss" : "Mark read without opening", () => read(site, [n]))])]));
 }
 
 const did = (kinds) => kinds.map((k) => k.replace(/^(moved|assigned) to/, "$1 it to")).join(", ").replace(/, ([^,]*)$/, " and $1");
@@ -343,15 +344,24 @@ function summary(t, n, now) {
     .child(Scrollbar.vertical(id).absolute().inset_0());
 }
 
+const filterRow = (t) => h_flex().h(FILTER_H).flex_none().px(10).gap(4).items_center().border_t(1).border_color(t.border);
+const chipOf = (t) => (id, label, on, tip, act) => div().id(`filter-${id}`).flex_none().px(7).py(2).rounded(5).text_size(11.5).cursor_pointer().tooltip(tip)
+  .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).hover((s) => s.text_color(t.foreground))
+  .on_click((_e, cx) => { act(); cx.notify(); }).child(label);
+
+function githubFilters(t, old) {
+  const on = githubView(), chip = chipOf(t);
+  return filterRow(t)
+    .child(chip("unread", `Unread ${GITHUB.list?.length ?? 0}`, on.unread, "Notifications you haven't read", () => toggleGithub("unread")))
+    .child(chip("read", on.read && GITHUB.old ? `Read ${old.length}` : "Read", on.read, "The read ones among your newest 50, in the order they came", () => toggleGithub("read")));
+}
+
 // Whose issues to list, each with its count, and how many days back.
 function jiraFilters(t) {
-  const { off, days } = jiraView();
-  const chip = (id, label, on, tip, act) => div().id(`jira-${id}`).flex_none().px(7).py(2).rounded(5).text_size(11.5).cursor_pointer().tooltip(tip)
-    .text_color(on ? t.foreground : t.dim).when(on, (el) => el.bg(t.selected)).hover((s) => s.text_color(t.foreground))
-    .on_click((_e, cx) => { act(); cx.notify(); }).child(label);
+  const { off, days } = jiraView(), chip = chipOf(t);
   const tips = { assigned: "Issues assigned to you", reported: "Issues you reported, assigned to someone else", watching: "Issues you only watch" };
   const count = (role) => (JIRA.list ?? []).filter((n) => n.role === role).length;
-  return h_flex().h(FILTER_H).flex_none().px(10).gap(4).items_center().border_t(1).border_color(t.border)
+  return filterRow(t)
     .children(JIRA_ROLES.map((role) => chip(role, `${role[0].toUpperCase()}${role.slice(1)} ${count(role)}`, !off.includes(role), `${tips[role]}. What needs you always shows.`,
       () => setView({ off: off.includes(role) ? off.filter((r) => r !== role) : [...off, role] }))))
     .child(div().flex_1())
@@ -363,13 +373,15 @@ export function noticeList(view, t) {
   const now = Date.now();
   const shut = folded();
   const site = SITES[props().notices];
-  const filters = props().notices === "jira";
-  const all = site.list() ?? [];
-  const many = all.length >= 50 ? "+" : ""; // 50 are read at most
+  const jira = props().notices === "jira", filters = jira || props().notices === "github";
+  const old = site.old?.() ?? [], unread = jira || !filters || githubView().unread;
+  const news = unread ? site.list() ?? [] : [];
+  const all = [...news, ...old];
+  const many = news.length >= 50 ? "+" : ""; // 50 are read at most
   const updates = all.reduce((sum, n) => sum + (n.updates?.length ?? 0), 0);
-  const total = site.go ? `${all.length} waiting` : filters && updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : `${all.length}${many} new`;
+  const total = site.go ? `${all.length} waiting` : jira && updates ? `${all.length}${many} issue${all.length > 1 ? "s" : ""} · ${updates} update${updates > 1 ? "s" : ""}` : [unread && (news.length > 0 || !old.length) && `${news.length}${many} new`, old.length > 0 && `${old.length} read`].filter(Boolean).join(" · ");
   const shown = all.find((n) => n.id === view.shown && n.updates?.length);
-  const groups = groupNotifications(all);
+  const groups = [...groupNotifications(news), ...(old.length ? [{ id: "read", label: "Read", items: old }] : [])];
   const link = (id, label, tip, act) => div().id(id).flex_none().px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
     .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).on_click((_e, cx) => { cx.stop_propagation(); act(cx); }).child(label);
   const heading = (g) => h_flex().id(`group-${g.id}`).h(ROW_H).flex_none().px(8).gap(6).items_center().rounded(6).text_size(11.5).cursor_pointer()
@@ -378,7 +390,7 @@ export function noticeList(view, t) {
     .child(div().font_medium().text_color(g.id === "needs" ? t.blocked : t.muted).child(g.label))
     .child(div().text_color(t.dim).child(String(g.items.length)))
     .child(div().flex_1())
-    .child(link(`clear-${g.id}`, site.go ? "dismiss all" : "mark all read", `${site.go ? "Dismiss" : "Mark"} these ${g.items.length}${site.go ? "" : " read"}`, () => read(site, g.items)));
+    .when(g.id !== "read", (el) => el.child(link(`clear-${g.id}`, site.go ? "dismiss all" : "mark all read", `${site.go ? "Dismiss" : "Mark"} these ${g.items.length}${site.go ? "" : " read"}`, () => read(site, g.items))));
   const list = v_flex().id("notices").w_full().flex_none().overflow_hidden()
     .on_hover((over, cx) => track("list", cx, over))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // a press would drag the window
@@ -391,9 +403,9 @@ export function noticeList(view, t) {
       .when(Boolean(site.url), (el) => el.child(link("open-site", `open ${site.name}`, `Open ${site.name} in the browser`, () => { open(site.url()); closeList(); }))))
     .when(Boolean(shown), (el) => el.child(summary(t, shown, now)))
     .child(div().relative().child(v_flex().id("notices-scroll").max_h(LIST_H - HEAD_H - (filters ? FILTER_H : 0) - 2).p(5).overflow_y_scroll()
-      .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child("Nothing new")))
+      .when(!groups.length, (el) => el.child(h_flex().h(ROW_H).flex_none().px(8).items_center().text_color(t.dim).child(filters && !jira && !GITHUB.old && githubView().read ? "Reading…" : "Nothing new")))
       .children(groups.flatMap((g) => [heading(g), ...(shut.includes(g.id) ? [] : g.items.map((n) => notice(view, t, site, n, g.id, now)))])))
       .child(Scrollbar.vertical("notices-scroll").absolute().inset_0()))
-    .when(filters, (el) => el.child(jiraFilters(t)));
+    .when(filters, (el) => el.child(jira ? jiraFilters(t) : githubFilters(t, old)));
   return v_flex().w_full().h(props().height).child(div().id("notices-beside").flex_1().on_mouse_down("left", closeList)).child(list);
 }

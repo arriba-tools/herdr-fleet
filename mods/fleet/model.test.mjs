@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, readView, toggleView, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -424,6 +424,9 @@ test("parseNotifications reads gh's list, newest first, with each page's link", 
   assert.deepEqual(list.map((n) => n.number), ["12", null, "7", null]);
   assert.equal(notificationLink({ repo: "o/r", type: "Commit", url: "https://api.github.com/repos/o/r/commits/abc" }), "https://github.com/o/r/commit/abc");
   assert.equal(parseNotifications("gh: not logged in"), null);
+  const one = (id, unread) => ({ ...sample[0], id, unread });
+  const ids = (keep) => parseNotifications(JSON.stringify([one("1", true), one("2", false)]), keep).map((n) => n.id);
+  assert.deepEqual([ids(), ids((n) => n.unread === false)], [["1"], ["2"]]);
 });
 
 test("parseThreads gives each thread's state and what others did since you read it", () => {
@@ -654,4 +657,10 @@ test("fleetPoints adds up the machines' CPU use by their CPUs", () => {
   const history = new Map([["a", [{ at: 0, cpu: 100 }, { at: M, cpu: 20 }, { at: 2 * M, cpu: 40 }, { at: 3 * M, cpu: 40 }]], ["b", [{ at: 0, cpu: 20 }, { at: M, cpu: 60 }]], ["c", [{ at: 0, cpu: 100 }]], ["d", [{ at: 0, cpu: 100 }]]]);
   assert.deepEqual(fleetPoints(cards, history, samples), [{ at: 0, cpu: 80 }, { at: M, cpu: 30 }, { at: 2 * M, cpu: 45 }, { at: 3 * M, cpu: 40 }]);
   assert.deepEqual(fleetPoints(cards, new Map(), samples), []);
+});
+
+test("toggleView never hides both the unread and the read notifications", () => {
+  const first = readView(undefined), both = toggleView(first, "read");
+  assert.deepEqual([first, both, toggleView(both, "unread")], [{ unread: true, read: false }, { unread: true, read: true }, { unread: false, read: true }]);
+  assert.deepEqual([toggleView(first, "unread"), toggleView({ unread: false, read: true }, "read")], [{ unread: false, read: true }, { unread: true, read: false }]);
 });

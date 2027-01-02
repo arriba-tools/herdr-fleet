@@ -150,7 +150,7 @@ When something new arrives, its button pulses for a few seconds, in red if it ne
 
 The agents button lists the ones that need you, then the ones that finished while you weren't looking, each with the end of what it said. Rest the pointer on one to read its whole last message above the list, or the question or usage limit it stopped at. Click it to go to the agent, or its × to dismiss it until its status changes again. `github.sh` also turns off Herdr's popups for these agents, but not its sounds. Helpers without a tab of their own aren't in the list, so they keep their popups, as does everything else. `install.sh` copies Herdr's popup for this, so run it again after a Herdr update.
 
-The GitHub button groups notifications. When there is nothing new, click it to open the site:
+The GitHub button groups notifications:
 
 - **Needs you:** review requests, mentions, assignments and security alerts, in red.
 - **Yours:** your own threads and CI runs.
@@ -166,6 +166,8 @@ An open pull request has a green check when all of its checks passed, a red cros
 - **Approve & merge:** when your approval looks like all that is missing: GitHub waits for a review, and no check is failing or running. If it still can't be merged, your approval stays and the list says why.
 
 All of them act on the commit you were shown. If someone has pushed since, nothing happens, and the list says so. The row goes away and is marked read once you merge it, or once you approve one that you can't merge yet.
+
+**Unread** and **Read** at the foot of the GitHub list choose what it shows. Read ones are those among your newest 50 notifications, in a group of their own under the unread ones. The bar counts only unread ones.
 
 The three dots beside the buttons, when there are any, swap them for what else you can ask for, each with one click:
 
@@ -191,7 +193,7 @@ Run `github.sh` again if your bar still runs under Fleet too.
 | `hc machine ls --json` | every 30 s |
 | `wait-arriba print --json`, `ps` and load on each machine, over hc | every 10 s, while Fleet is visible |
 | `hc read` of an agent's terminal | when it finishes or needs you |
-| `gh api notifications` | every 2 min |
+| `gh api notifications` | every 2 min, and again for the read ones while the list shows them |
 | `gh api graphql` for the pull requests and issues in the list | when one is new or changes, every 2 min for open pull requests, and when the pointer rests on one |
 | `gh api` to approve or merge a pull request | when you click its button twice |
 | `gh api` to comment on a pull request or start its failed checks again | when you click its button |

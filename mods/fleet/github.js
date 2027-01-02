@@ -1,12 +1,13 @@
-import { exec, run, spaces } from "herdr";
+import { exec, run, setShared, shared, spaces } from "herdr";
 import { later } from "./later.js";
-import { parseNotifications, parseThreads, threadsQuery } from "./model.js";
+import { parseNotifications, parseThreads, readView, threadsQuery, toggleView } from "./model.js";
 
 export const GITHUB_EVERY = 2 * 60000;
+// list holds the unread notifications and old the read ones, which are only read while the list shows them.
 // turn counts changes, for the bar and the list to follow.
 // acting holds what is being done to a pull request, by notification: {name, step, now}, the step being
 // "busy" or "done" and now what to call it, such as "Merging". declined says why the last of these failed.
-export const GITHUB = { list: null, at: 0, error: null, refused: null, turn: 0, acting: new Map(), declined: null };
+export const GITHUB = { list: null, old: null, at: 0, error: null, refused: null, turn: 0, acting: new Map(), declined: null };
 let started = 0;
 // Threads marked read here, kept out until GitHub's list catches up.
 const read = new Map();
@@ -19,11 +20,12 @@ const BATCH = 8;
 
 // Reads the threads that are due. Large queries are slow, so it asks for a few threads at a time.
 async function readThreads() {
-  const keep = new Set(GITHUB.list.map(threadKey));
+  const all = [...(GITHUB.list ?? []), ...(GITHUB.old ?? [])];
+  const keep = new Set(all.map(threadKey));
   for (const key of threads.keys()) if (!keep.has(key)) threads.delete(key);
   // An open pull request is read again each time, since its checks change without a notification.
-  const open = GITHUB.list.filter((n) => n.type === "PullRequest" && ["open", "draft"].includes(n.status?.state) && Date.now() - (latest(n).readAt ?? 0) > FRESH_MS).slice(0, 2 * BATCH);
-  const wanted = GITHUB.list.filter((n) => n.number && (!threads.has(threadKey(n)) || open.includes(n)));
+  const open = (GITHUB.list ?? []).filter((n) => n.type === "PullRequest" && ["open", "draft"].includes(n.status?.state) && Date.now() - (latest(n).readAt ?? 0) > FRESH_MS).slice(0, 2 * BATCH);
+  const wanted = all.filter((n) => n.number && (!threads.has(threadKey(n)) || open.includes(n)));
   const batches = [];
   for (let i = 0; i < wanted.length; i += BATCH) batches.push(wanted.slice(i, i + BATCH));
   await Promise.all(batches.map(readSome));
@@ -36,6 +38,7 @@ async function readSome(items) {
   if (!found) return;
   items.forEach((n, i) => threads.set(threadKey(n), { ...found[i], readAt: Date.now() }));
   if (GITHUB.list) GITHUB.list = withThreads(GITHUB.list);
+  if (GITHUB.old) GITHUB.old = withThreads(GITHUB.old);
   GITHUB.turn++;
 }
 
@@ -69,18 +72,43 @@ export async function readGithub(force = false) {
   return true;
 }
 
-// Hides the thread at once; if GitHub refuses, it comes back and GITHUB.refused says why.
+const view = () => readView(shared("fleet.githubView"));
+export const githubView = view;
+export function toggleGithub(key) {
+  setShared("fleet.githubView", toggleView(view(), key));
+  GITHUB.turn++;
+  pollOld(true);
+}
+
+let startedOld = 0;
+// The newest 50 hold the read ones. Runs in the bar, since the list may close before it is done.
+export function pollOld(now = false) {
+  if (!view().read || Date.now() - startedOld < (now ? FRESH_MS : GITHUB_EVERY - 5000)) return;
+  startedOld = Date.now();
+  later(async () => {
+    const r = await gh("notifications?all=true&per_page=50");
+    const list = r.code === 0 ? parseNotifications(r.stdout, (n) => n.unread === false || read.has(String(n.id))) : null;
+    if (list) GITHUB.old = withThreads(list.map((n) => ({ ...n, read: true }))); else GITHUB.error = failure(r);
+    GITHUB.turn++;
+    if (list) await readThreads();
+  });
+}
+
+const byTime = (list) => list.sort((a, b) => b.at - a.at);
+// Moves the thread to the read ones at once; if GitHub refuses, it comes back and GITHUB.refused says why.
 export async function markRead(id) {
   read.set(id, Date.now());
   const gone = GITHUB.list?.find((n) => n.id === id);
   if (GITHUB.list) GITHUB.list = GITHUB.list.filter((n) => n.id !== id);
+  if (gone && GITHUB.old) GITHUB.old = byTime([{ ...gone, read: true }, ...GITHUB.old.filter((n) => n.id !== id)]);
   GITHUB.turn++;
   let r;
   try { r = await exec("gh", ["api", "-X", "PATCH", `notifications/threads/${id}`], { timeout: 30000 }); } catch (e) { r = { code: 1, stderr: String(e?.message ?? e) }; }
   GITHUB.turn++;
   if (r.code === 0) { GITHUB.refused = null; return true; }
   read.delete(id);
-  if (gone && GITHUB.list && !GITHUB.list.some((n) => n.id === id)) GITHUB.list = [gone, ...GITHUB.list].sort((a, b) => b.at - a.at);
+  if (GITHUB.old) GITHUB.old = GITHUB.old.filter((n) => n.id !== id);
+  if (gone && GITHUB.list && !GITHUB.list.some((n) => n.id === id)) GITHUB.list = byTime([gone, ...GITHUB.list]);
   const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`;
   GITHUB.refused = /notifications" scope/.test(text) ? "gh auth refresh -h github.com -s notifications" : text.trim().split("\n")[0] || "gh failed";
   return false;
@@ -185,7 +213,7 @@ export const toAsk = (n) => (n.more ?? []).filter((kind) => Date.now() - (asked.
 async function finish(n, kind) {
   if (latest(n).unsure) await refresh(n, true);
   if (["look", "rabbit", "rebase", "rerun"].includes(kind)) asked.set(askKey(n, kind), Date.now());
-  else if (kind !== "approve" || !latest(n).merge) await markRead(n.id);
+  else if (!n.read && (kind !== "approve" || !latest(n).merge)) await markRead(n.id);
   GITHUB.acting.delete(n.id);
   GITHUB.turn++;
 }

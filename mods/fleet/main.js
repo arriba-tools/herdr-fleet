@@ -7,7 +7,7 @@ import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
 import { EC2, profile, costs, readInstances, readCosts } from "./ec2.js";
 import { hourly } from "./prices.js";
-import { GITHUB, readGithub } from "./github.js";
+import { GITHUB, pollOld, readGithub } from "./github.js";
 import { JIRA, readJira } from "./jira.js";
 import { MATTERMOST, readMattermost, signOut } from "./mattermost.js";
 import { SignIn, openSignIn } from "./signin.js";
@@ -80,7 +80,7 @@ export default class Fleet extends View {
   initGithub(cx) {
     this.mode = props()?.notices ? "notices" : "github";
     if (checking()) return;
-    const poll = () => { readGithub(); readJira(); readMattermost(); };
+    const poll = () => { readGithub(); readJira(); readMattermost(); if (props()?.notices === "github") pollOld(); };
     poll();
     cx.timer.every(15000, poll);
     if (this.mode === "github") doLater(cx);

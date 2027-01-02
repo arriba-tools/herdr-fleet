@@ -594,13 +594,13 @@ export function notificationLink(n) {
   return { Release: `${repo}/releases`, CheckSuite: `${repo}/actions`, Discussion: `${repo}/discussions`, RepositoryVulnerabilityAlert: `${repo}/security` }[n.type] ?? repo;
 }
 
-// `gh api notifications`, unread only and newest first, as [{id, type, title, repo, number, reason, at, link}],
+// `gh api notifications`, the unread ones unless `keep` picks others, newest first, as [{id, type, title, repo, number, reason, at, link}],
 // the number being a pull request's or issue's; null when it is not that.
-export function parseNotifications(stdout) {
+export function parseNotifications(stdout, keep = (n) => n.unread !== false) {
   let j;
   try { j = JSON.parse(String(stdout ?? "")); } catch { return null; }
   if (!Array.isArray(j)) return null;
-  return j.filter((n) => n?.subject && n?.repository && n.unread !== false).map((n) => {
+  return j.filter((n) => n?.subject && n?.repository && keep(n)).map((n) => {
     const item = { id: String(n.id), type: n.subject.type ?? "", title: n.subject.title ?? "", repo: n.repository.full_name ?? "", url: n.subject.url ?? null,
       reason: REASONS[n.reason] ?? String(n.reason ?? "").replace(/_/g, " "), at: Date.parse(n.updated_at) || 0, seen: Date.parse(n.last_read_at) || 0 };
     const number = item.url?.match(/\/(?:pulls|issues)\/(\d+)$/)?.[1] ?? null;
@@ -904,6 +904,13 @@ const NOTICES = [
 
 const SEEN_KEPT = 300;
 export const noticeKey = (n) => `${n.id}@${n.at}`;
+
+// Whether GitHub's list shows unread notifications, read ones or both. Turning off the only one shows the other.
+export const readView = (saved) => ({ unread: saved?.unread ?? true, read: saved?.read ?? false });
+export function toggleView(view, key) {
+  const next = { ...view, [key]: !view[key] };
+  return next.unread || next.read ? next : { unread: key !== "unread", read: key !== "read" };
+}
 
 // The notifications not among the `seen` keys; none before there is any record.
 export const unseen = (list, seen) => (seen ? list.filter((n) => !seen.includes(noticeKey(n))) : []);
