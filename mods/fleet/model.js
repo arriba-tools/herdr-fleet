@@ -300,7 +300,18 @@ export function noteBattery(low, machine, battery, now) {
   else if (!low.has(machine)) low.set(machine, now);
 }
 
-export const gpuTip = (g) => [g.name, `${Math.round(g.busy)}% busy`, g.total ? `${gib(g.used)} of ${gib(g.total)}` : "shares the machine's memory"].join(" · ");
+const AVERAGE_MIN = 2;
+// Adds a reading to a machine's recent ones and gives each GPU its average over them, since a render that works in
+// bursts reads 0% between them. They start over when a GPU comes or goes.
+export function averageGpus(recent, at, gpus) {
+  const names = gpus.map((g) => g.name).join("\n");
+  const kept = [...recent.filter((r) => at - r.at < AVERAGE_MIN * 60000 && r.names === names), { at, names, busy: gpus.map((g) => g.busy) }];
+  return { recent: kept, gpus: gpus.map((g, i) => ({ ...g, average: kept.reduce((sum, r) => sum + r.busy[i], 0) / kept.length })) };
+}
+
+// The busiest of a machine's GPUs, null without any.
+export const gpuUse = (gpus) => (gpus?.length ? Math.max(...gpus.map((g) => g.average ?? g.busy)) : null);
+export const gpuTip = (g) => [g.name, g.average == null ? `${Math.round(g.busy)}% busy` : `${Math.round(g.average)}% busy over ${AVERAGE_MIN} minutes, ${Math.round(g.busy)}% now`, g.total ? `${gib(g.used)} of ${gib(g.total)}` : "shares the machine's memory"].join(" · ");
 
 export const SETTINGS = [
   { key: "sort", label: "Sort machines", default: "listed", choices: [["listed", "hc order"], ["cpu", "CPU"], ["load", "Load/CPU"], ["name", "Name"]] },

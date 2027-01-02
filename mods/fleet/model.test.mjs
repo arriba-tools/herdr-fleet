@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, readView, stateOf, toggleView, unseen, see, gpuTip, diskFree, diskTip } from "./model.js";
+import { machineOf, kind, row, fleet, counts, age, resting, cpuSample, columns, parseProbe, readBoost, settings, busyness, addPoint, chartBars, order, jobs, placeWaits, parseWait, unreadChannels, channelNotice, needsName, waitLabel, duration, waitProgress, capacity, alerts, lowBattery, noteBattery, wattsOf, utilityOf, addPower, monthlyCost, dayOf, dollars, brief, parseUsage, parseCredits, usageSummary, mergeLimits, lastDays, tokens, until, clock, weekday, parseInstances, parsePrice, priceKey, regionOf, runningCost, instanceRows, parseCost, costTotals, monthName, price, awsError, parseNotifications, notificationLink, groupNotifications, parseJira, jiraLoginError, jiraShown, jiraView, commentLines, visits, initials, threadsQuery, parseThreads, lastWords, agentNotices, bestAgent, fleetPoints, readView, stateOf, toggleView, unseen, see, averageGpus, gpuTip, gpuUse, diskFree, diskTip } from "./model.js";
 import { base64 } from "./base64.js";
 
 const shell = (address, fg = "zsh") => ({
@@ -672,4 +672,16 @@ test("stateOf tells open, merged and closed apart", () => {
   const of = (type, state) => stateOf({ type, status: state && { state } });
   assert.deepEqual([of("PullRequest", "open"), of("PullRequest", "draft"), of("PullRequest", "merged"), of("PullRequest", "closed"), of("Issue", "open"), of("Issue", "merged"), of("Release"), of("Agent", "blocked")],
     ["open", "open", "merged", "closed", "open", "closed", null, null]);
+});
+
+test("averageGpus evens out a GPU that works in bursts", () => {
+  const gpu = (name, busy) => ({ name, busy });
+  let recent = [], gpus;
+  for (const [secs, busy] of [[0, 100], [30, 0], [60, 90], [90, 10]]) ({ recent, gpus } = averageGpus(recent, secs * 1000, [gpu("Arc", 2), gpu("RTX", busy)]));
+  assert.deepEqual([gpus.map((g) => [g.busy, g.average]), gpuUse(gpus)], [[[2, 2], [10, 50]], 50]);
+  assert.equal(gpuTip(gpus[1]), "RTX · 50% busy over 2 minutes, 10% now · shares the machine's memory");
+  ({ gpus } = averageGpus(recent, 150 * 1000, [gpu("Arc", 2), gpu("RTX", 20)]));
+  assert.equal(gpus[1].average, 40, "older readings are gone");
+  assert.equal(averageGpus(recent, 100 * 1000, [gpu("RTX", 20)]).gpus[0].average, 20, "another list of GPUs starts over");
+  assert.deepEqual([gpuUse([gpu("M5", 7)]), gpuUse([]), gpuUse(undefined)], [7, null, null]);
 });

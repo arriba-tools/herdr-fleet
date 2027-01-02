@@ -37,7 +37,7 @@ Run it again after pulling. The other scripts below are optional.
 Each machine is a slim card of two lines: its name, a bolt that is lit while its processor's [turbo boost](#turbo-boost) is on, a dot for each agent, and its CPU use after a bar for each of its last minutes, with its GPU use hanging below; then its power, GPU, memory and disk. A laptop that runs on its battery shows that too. Point at the name for the rest, or click it for the full card, which the **Cards** setting makes the usual one:
 
 - **Header:** a green dot when hc is connected, the name, and its power.
-- **Gauges:** CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the home folder's disk is, all red from 90%. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The bars start over when Herdr does.
+- **Gauges:** CPU, GPU and memory, each number over a bar for each of its last minutes, and how full the home folder's disk is, all red from 90%. A GPU's number is its average over the last 2 minutes, since a render that works in bursts reads 0% between them. With several GPUs, the busiest. Point at the CPU one for how many CPUs are at 90% or more. The bars start over when Herdr does.
 - **Vitals:** CPU count, and 1-minute load on macOS and Linux. A laptop's battery is at the right, green while charging and red from 20% when not plugged in. The whole card then pulses for a few seconds and stays tinted until it is plugged in.
 - **Power:** its draw in watts, and what a month of its electricity costs at its average draw, once Fleet has a [price](#power-cost). The header adds them up.
 - **Top programs:** up to three, such as `python ×7 60%` (macOS and Linux).

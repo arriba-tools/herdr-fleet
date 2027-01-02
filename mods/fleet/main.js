@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { InputState, Input, v_flex, h_flex } from "gpui-base";
 import { hc, exec, run, theme, props, closeOverlay, terminals, agents, checking, window, panes, shared, setShared, setBadge, playSound, notify } from "herdr";
-import { POINTS, fleet, fleetPoints, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, runningCost, costTotals, monthName, gpuTip, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
+import { POINTS, fleet, fleetPoints, counts, age, columns, resting, settings, SETTINGS, busyness, order, jobs, capacity, alerts, span, brief, usageSummary, tokens, until, clock, weekday, price, thousands, instanceRows, runningCost, costTotals, monthName, gpuTip, gpuUse, lowBattery, chartBars, dollars, waitLabel, waitProgress, placeWaits, diskFree, diskTip } from "./model.js";
 import { LAST, LOW, HISTORY, SAMPLES, sample } from "./cpu.js";
 import { CREDITS, readCredits } from "./credits.js";
 import { USAGE, readUsage } from "./usage.js";
@@ -626,7 +626,7 @@ export default class Fleet extends View {
       .child(div().font_semibold().text_size(12).text_color(value == null ? t.dim : Math.round(value) >= 90 ? t.blocked : t.foreground).child(value == null ? "–" : pct(value)));
     return h_flex().id(`line-${key}`).h(16).gap(tight ? 6 : 8).items_center().children(this.power(t, m, key))
       .when(tight, (el) => el.child(this.battery(t, s.battery, key, true))).child(div().flex_1())
-      .child(h_flex().flex_none().when(tight, (el) => el.gap(6)).child(item("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpusTip(gpus))).child(item("MEM", s.mem, "Memory in use, red from 90%"))
+      .child(h_flex().flex_none().when(tight, (el) => el.gap(6)).child(item("GPU", gpuUse(gpus), gpusTip(gpus))).child(item("MEM", s.mem, "Memory in use, red from 90%"))
         .child(item("DISK", s.disk?.used, s.disk ? diskTip(s.disk) : NO_DISK)));
   }
 
@@ -671,7 +671,7 @@ export default class Fleet extends View {
     const chart = (name, color) => () => this.bars(t, points, name, color, this.minutes, METER_H);
     return h_flex().items_start().gap(10).children([
       gauge("CPU", s?.busy, `CPU use, a bar for each minute, red from 90%${full ? `\n${full} of ${s.cpus} CPUs are at 90% or more now` : ""}`, chart("cpu", t.accent)),
-      gauge("GPU", gpus.length ? Math.max(...gpus.map((g) => g.busy)) : null, gpusTip(gpus), chart("gpu", t.ansi5)),
+      gauge("GPU", gpuUse(gpus), gpusTip(gpus), chart("gpu", t.ansi5)),
       gauge("MEM", s?.mem, "Memory in use, a bar for each minute, red from 90%", chart("mem", t.ansi6)),
       gauge("DISK", s?.disk?.used, s?.disk ? diskTip(s.disk) : NO_DISK, () => h_flex().h(METER_H).gap(6).items_center()
         .child(div().w(8).h(METER_H).flex_none().flex().items_end().bg(t.raised).child(div().w_full().h(height(s.disk.used)).bg(s.disk.used >= 90 ? t.blocked : t.ansi3)))

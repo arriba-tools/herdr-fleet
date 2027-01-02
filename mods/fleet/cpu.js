@@ -1,5 +1,5 @@
 import { exec } from "herdr";
-import { addPoint, cpuSample, noteBattery, parseProbe } from "./model.js";
+import { addPoint, averageGpus, cpuSample, noteBattery, parseProbe } from "./model.js";
 
 // One call per machine and refresh. The PATH covers machines that keep wait-arriba where a non-login
 // shell doesn't look. Windows stops after TURBO: hc's sh there has no awk, and it takes /qh for a path.
@@ -34,6 +34,7 @@ export const LAST = new Map();
 const SAVED = "fleet.history";
 export const HISTORY = new Map(JSON.parse(sessionStorage.getItem(SAVED) ?? "[]"));
 export const LOW = new Map();
+const RECENT = new Map(); // each machine's last readings of its GPUs
 
 async function print(machine) {
   const opts = { on: machine, timeout: 20000 };
@@ -63,6 +64,11 @@ export async function sample(machine, fresh = 0) {
   try {
     const { json, load, top, waits, units, turbo, boost } = await print(machine);
     const s = { ...cpuSample(json, Date.now(), load), top, waits, units, turbo, boost };
+    if (s.gpus) {
+      const { recent, gpus } = averageGpus(RECENT.get(machine) ?? [], s.at, s.gpus);
+      RECENT.set(machine, recent);
+      s.gpus = gpus;
+    }
     LAST.set(machine, s);
     noteBattery(LOW, machine, s.battery, now);
     HISTORY.set(machine, addPoint(HISTORY.get(machine) ?? [], s.at, { cpu: s.busy, gpu: s.gpus?.length ? Math.max(...s.gpus.map((g) => g.busy)) : null, mem: s.mem }));
